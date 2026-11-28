@@ -24,6 +24,15 @@ def now():
     return datetime.now(IST)
 
 
+def display_date(current=None):
+    """Use the current weekday, or the most recent weekday over a weekend."""
+    current = current or now()
+    day = current.date()
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day.isoformat()
+
+
 def connect():
     db = sqlite3.connect(DB, timeout=30)
     db.row_factory = sqlite3.Row
@@ -126,13 +135,15 @@ class Scanner:
             raw = gzip.decompress(raw)
         return universe(json.loads(raw))
 
-    async def scan(self, date, till):
-        if till not in WINDOWS or not self.authorized():
+    async def scan(self, date, till=None):
+        if (till is not None and till not in WINDOWS) or not self.authorized():
             return
+        windows = (till,) if till else WINDOWS
         async with self._lock:
-            self._attempted[(date, till)] = now()
+            for window in windows:
+                self._attempted[(date, window)] = now()
             self.running = True
-            self.status = f"Scanning {till} IST"
+            self.status = f"Scanning {date} · {till or 'all six windows'}"
             self.progress = self.errors = self.total = 0
             self.last_error = ""
             try:
@@ -155,24 +166,28 @@ class Scanner:
                                     url = f"{API}/v3/historical-candle/{encoded}/days/1/{yesterday}/{start}"
                                     daily = (await self.fetch(client, url, self.token)).json()["data"]["candles"]
                                     self._daily_cache[cache_key] = daily
-                                url = f"{API}/v3/historical-candle/intraday/{encoded}/minutes/5"
+                                if date == now().date().isoformat():
+                                    url = f"{API}/v3/historical-candle/intraday/{encoded}/minutes/5"
+                                else:
+                                    url = f"{API}/v3/historical-candle/{encoded}/minutes/5/{date}/{date}"
                                 bars = (await self.fetch(client, url, self.token)).json()["data"]["candles"]
                                 prior_bar = None
-                                if till == "09:20" and daily:
+                                if "09:20" in windows and daily:
                                     prior_date = candle_time(max(daily, key=candle_time)).date().isoformat()
                                     prev_url = (f"{API}/v3/historical-candle/{encoded}/minutes/5/"
                                                 f"{prior_date}/{prior_date}")
                                     prior_bars = (await self.fetch(client, prev_url, self.token)).json()["data"]["candles"]
                                     if prior_bars:
                                         prior_bar = max(prior_bars, key=candle_time)
-                                result = evaluate(daily, bars, date, till, prior_bar)
-                                if result:
-                                    with connect() as db:
-                                        db.execute("""INSERT OR IGNORE INTO signals
-                                            (date,candle_till,symbol,instrument_key,close,volume,daily_ema20,
-                                             daily_vol_sma20,prior_5d_high,candle_high,candle_open,prev_5m_close,detected_at)
-                                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                                            (date,till,symbol,key,*result.values(),now().isoformat()))
+                                for window in windows:
+                                    result = evaluate(daily, bars, date, window, prior_bar)
+                                    if result:
+                                        with connect() as db:
+                                            db.execute("""INSERT OR IGNORE INTO signals
+                                                (date,candle_till,symbol,instrument_key,close,volume,daily_ema20,
+                                                 daily_vol_sma20,prior_5d_high,candle_high,candle_open,prev_5m_close,detected_at)
+                                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                                (date,window,symbol,key,*result.values(),now().isoformat()))
                             except Exception as exc:
                                 self.errors += 1
                                 self.last_error = f"{symbol}: {str(exc)[:180]}"
@@ -182,11 +197,12 @@ class Scanner:
                                 self.progress += 1
                     await asyncio.gather(*(one(k, v) for k, v in stocks.items()))
                     with connect() as db:
-                        matched = db.execute("SELECT count(*) FROM signals WHERE date=? AND candle_till=?",
-                                             (date,till)).fetchone()[0]
-                        db.execute("INSERT OR REPLACE INTO scans VALUES (?,?,?,?,?,?)",
-                                   (date,till,len(stocks),matched,self.errors,now().isoformat()))
-                    self.status = f"{till} complete · {matched} matches · {self.errors} errors"
+                        for window in windows:
+                            matched = db.execute("SELECT count(*) FROM signals WHERE date=? AND candle_till=?",
+                                                 (date,window)).fetchone()[0]
+                            db.execute("INSERT OR REPLACE INTO scans VALUES (?,?,?,?,?,?)",
+                                       (date,window,len(stocks),matched,self.errors,now().isoformat()))
+                    self.status = f"{date} scan complete · {self.errors} errors"
             except Exception as exc:
                 self.last_error = str(exc)[:250]
                 self.status = "Scan failed"
@@ -197,7 +213,15 @@ class Scanner:
         while True:
             try:
                 current = now()
-                if self.authorized() and current.weekday() < 5:
+                if self.authorized() and current.weekday() >= 5:
+                    day = display_date(current)
+                    with connect() as db:
+                        done = db.execute("SELECT count(*) FROM scans WHERE date=? AND errors=0", (day,)).fetchone()[0]
+                    previous = self._attempted.get((day, "09:20"))
+                    cooled = previous is None or (current - previous).total_seconds() >= 180
+                    if done < len(WINDOWS) and cooled:
+                        await self.scan(day)
+                elif self.authorized():
                     for till in WINDOWS:
                         target = datetime.combine(current.date(), time.fromisoformat(till), IST) + timedelta(seconds=12)
                         if current >= target:

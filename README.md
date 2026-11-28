@@ -2,6 +2,8 @@
 
 Private Upstox scanner for NSE stock futures **underlying cash equities**. It checks the six screenshot conditions on completed five-minute bars ending at 09:20, 09:25, 09:30, 09:35, 09:40 and 09:45 IST. The dropdown filters saved matches; it does not stop the other scheduled scans. Rows are deduplicated by date, window and instrument, and downloadable as CSV.
 
+On Saturday/Sunday, the dashboard defaults to Friday and, once connected to Upstox, backfills all six Friday windows from historical candles even if this app was first deployed on the weekend. On Monday it defaults to Monday and continues live scans. Manually selecting a date keeps that choice until a page reload. Exchange-specific weekday holidays require a calendar/data check and are not inferred by the current date selector.
+
 ## GitHub → Render setup
 
 1. Push this folder to a **private GitHub repository** (do not commit credentials).

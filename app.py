@@ -14,7 +14,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 
-from scanner import WINDOWS, connect, now, scanner
+from scanner import WINDOWS, connect, display_date, now, scanner
 
 PASSWORD = os.getenv("SCANNER_PASSWORD", "")
 SECRET = os.getenv("SESSION_SECRET", "")
@@ -125,7 +125,7 @@ async def callback(request: Request, code: str = "", state: str = ""):
 @app.get("/api/status")
 def status(request: Request):
     owner(request)
-    today = now().date().isoformat()
+    today = display_date()
     with connect() as db:
         scans = [dict(r) for r in db.execute("SELECT * FROM scans WHERE date=? ORDER BY candle_till", (today,))]
         count = db.execute("SELECT count(*) FROM signals WHERE date=?", (today,)).fetchone()[0]
@@ -139,7 +139,7 @@ def status(request: Request):
 @app.get("/api/signals")
 def signals(request: Request, day: str = "", till: str = "all"):
     owner(request)
-    day = day or now().date().isoformat()
+    day = day or display_date()
     try:
         date.fromisoformat(day)
     except ValueError:
@@ -159,7 +159,7 @@ def signals(request: Request, day: str = "", till: str = "all"):
 @app.get("/api/export")
 def export(request: Request, day: str = ""):
     owner(request)
-    day = day or now().date().isoformat()
+    day = day or display_date()
     try:
         date.fromisoformat(day)
     except ValueError:

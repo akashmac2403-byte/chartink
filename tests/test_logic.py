@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 # Pure logic tests can run without installing the optional HTTP dependency.
 sys.modules.setdefault("httpx", types.SimpleNamespace())
-from scanner import evaluate, universe
+from scanner import display_date, evaluate, universe
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -42,6 +42,19 @@ class LogicTests(unittest.TestCase):
 
     def test_future_bar_not_used(self):
         self.assertIsNone(evaluate(self.daily, self.bars[:1], "2026-11-26", "09:25"))
+
+    def test_weekend_displays_friday_and_monday_displays_today(self):
+        self.assertEqual(display_date(datetime(2026, 11, 28, 10, tzinfo=IST)), "2026-11-27")
+        self.assertEqual(display_date(datetime(2026, 11, 29, 10, tzinfo=IST)), "2026-11-27")
+        self.assertEqual(display_date(datetime(2026, 11, 30, 10, tzinfo=IST)), "2026-11-30")
+
+    def test_backfill_checks_all_six_windows(self):
+        from scanner import WINDOWS
+        trade = datetime(2026, 11, 26, 9, 15, tzinfo=IST)
+        bars = [row(trade + timedelta(minutes=i * 5), 102+i, 112+i, 110+i, 2200)
+                for i in range(6)]
+        prior = row(datetime(2026, 11, 25, 15, 25, tzinfo=IST), 99, 101, 100, 500)
+        self.assertEqual(len([w for w in WINDOWS if evaluate(self.daily, bars, "2026-11-26", w, prior)]), 6)
 
 
 if __name__ == "__main__":
