@@ -1,12 +1,14 @@
 import sys
 import types
 import unittest
+import asyncio
+import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 # Pure logic tests can run without installing the optional HTTP dependency.
 sys.modules.setdefault("httpx", types.SimpleNamespace())
-from scanner import display_date, evaluate, universe
+from scanner import Scanner, display_date, evaluate, universe
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -55,6 +57,16 @@ class LogicTests(unittest.TestCase):
                 for i in range(6)]
         prior = row(datetime(2026, 11, 25, 15, 25, tzinfo=IST), 99, 101, 100, 500)
         self.assertEqual(len([w for w in WINDOWS if evaluate(self.daily, bars, "2026-11-26", w, prior)]), 6)
+
+    def test_api_rate_slots_are_spaced_and_429_pauses_every_worker(self):
+        async def check():
+            scanner = Scanner()
+            started = time.monotonic()
+            await asyncio.gather(scanner.rate_slot(), scanner.rate_slot())
+            self.assertGreaterEqual(time.monotonic() - started, .38)
+            await scanner.rate_pause("90")
+            self.assertGreater(scanner._pause_until - time.monotonic(), 88)
+        asyncio.run(check())
 
 
 if __name__ == "__main__":

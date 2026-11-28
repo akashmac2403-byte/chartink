@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 import sqlite3
+import time as clock
 from datetime import datetime, timedelta, time
 from pathlib import Path
 from urllib.parse import quote
@@ -48,6 +49,9 @@ def connect():
         date TEXT NOT NULL, candle_till TEXT NOT NULL, scanned INTEGER NOT NULL,
         matched INTEGER NOT NULL, errors INTEGER NOT NULL, finished_at TEXT NOT NULL,
         PRIMARY KEY(date,candle_till))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS processed (
+        date TEXT NOT NULL, candle_till TEXT NOT NULL, instrument_key TEXT NOT NULL,
+        PRIMARY KEY(date,candle_till,instrument_key))""")
     db.commit()
     return db
 
@@ -114,14 +118,39 @@ class Scanner:
         self._lock = asyncio.Lock()
         self._daily_cache = {}
         self._attempted = {}
+        self._rate_lock = asyncio.Lock()
+        self._next_request = 0.0
+        self._pause_until = 0.0
 
     def authorized(self):
         return bool(self.token and self.token_day == now().date().isoformat())
 
+    async def rate_slot(self):
+        # One process-wide allowance for all historical/intraday requests.
+        async with self._rate_lock:
+            wait = max(self._next_request, self._pause_until) - clock.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._next_request = clock.monotonic() + 0.4  # at most 150/minute
+
+    async def rate_pause(self, retry_after=None):
+        try:
+            seconds = min(max(float(retry_after), 75), 180)
+        except (ValueError, TypeError):
+            seconds = 75
+        async with self._rate_lock:
+            self._pause_until = max(self._pause_until, clock.monotonic() + seconds)
+        self.status = f"Upstox rate limit · pausing {int(seconds)}s, then resuming"
+
     async def fetch(self, client, url, token=None):
-        for attempt in range(4):
+        for attempt in range(5):
+            if token:
+                await self.rate_slot()
             response = await client.get(url, headers={"Authorization": f"Bearer {token}"} if token else {})
-            if response.status_code in (429, 500, 502, 503, 504):
+            if response.status_code == 429:
+                await self.rate_pause(response.headers.get("Retry-After"))
+                continue
+            if response.status_code in (500, 502, 503, 504):
                 await asyncio.sleep(min(2 ** attempt * 2, 16))
                 continue
             response.raise_for_status()
@@ -159,6 +188,13 @@ class Scanner:
                     async def one(key, symbol):
                         async with semaphore:
                             try:
+                                with connect() as db:
+                                    completed = {r[0] for r in db.execute(
+                                        "SELECT candle_till FROM processed WHERE date=? AND instrument_key=?",
+                                        (date, key))}
+                                pending = [w for w in windows if w not in completed]
+                                if not pending:
+                                    return
                                 encoded = quote(key, safe="")
                                 cache_key = (date, key)
                                 daily = self._daily_cache.get(cache_key)
@@ -172,25 +208,34 @@ class Scanner:
                                     url = f"{API}/v3/historical-candle/{encoded}/minutes/5/{date}/{date}"
                                 bars = (await self.fetch(client, url, self.token)).json()["data"]["candles"]
                                 prior_bar = None
-                                if "09:20" in windows and daily:
+                                if "09:20" in pending and daily:
                                     prior_date = candle_time(max(daily, key=candle_time)).date().isoformat()
                                     prev_url = (f"{API}/v3/historical-candle/{encoded}/minutes/5/"
                                                 f"{prior_date}/{prior_date}")
                                     prior_bars = (await self.fetch(client, prev_url, self.token)).json()["data"]["candles"]
                                     if prior_bars:
                                         prior_bar = max(prior_bars, key=candle_time)
-                                for window in windows:
-                                    result = evaluate(daily, bars, date, window, prior_bar)
-                                    if result:
-                                        with connect() as db:
+                                for window in pending:
+                                    opening = datetime.combine(datetime.fromisoformat(date).date(),
+                                        time.fromisoformat(window), IST) - timedelta(minutes=5)
+                                    if not any(candle_time(b) == opening for b in bars):
+                                        raise RuntimeError(f"{window} closed candle not available yet")
+                                with connect() as db:
+                                    for window in pending:
+                                        result = evaluate(daily, bars, date, window, prior_bar)
+                                        if result:
                                             db.execute("""INSERT OR IGNORE INTO signals
                                                 (date,candle_till,symbol,instrument_key,close,volume,daily_ema20,
                                                  daily_vol_sma20,prior_5d_high,candle_high,candle_open,prev_5m_close,detected_at)
                                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                                 (date,window,symbol,key,*result.values(),now().isoformat()))
+                                        db.execute("INSERT OR IGNORE INTO processed VALUES (?,?,?)", (date,window,key))
                             except Exception as exc:
                                 self.errors += 1
-                                self.last_error = f"{symbol}: {str(exc)[:180]}"
+                                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+                                    self.last_error = f"{symbol}: Upstox rate limit; remaining stocks will retry"
+                                else:
+                                    self.last_error = f"{symbol}: {str(exc)[:120]}"
                                 if "401" in str(exc):
                                     self.token = None
                             finally:

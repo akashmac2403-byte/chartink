@@ -37,7 +37,7 @@ For each window, the last fully completed 5m close must exceed the completed dai
 
 The unusual five-minute-versus-daily volume comparison is very strict and could yield no matches. It is preserved literally from the screenshot. Upstox timestamps bars at their start; scanning begins 12 seconds after each close and API acquisition can take a few minutes over the full universe. It stores any matches as each instrument is processed, then records completion counts. Errors are visible in the dashboard. This is a closed-candle near-real-time scanner, not a tick-by-tick feed.
 
-Upstox V3 candle API has request limits (50/second, 500/minute, 2,000/30 minutes). The app caps concurrency at five and retries 429/5xx with exponential backoff. If many requests fail, check the visible error count and reconnect if authorization expired. Single-worker Render instance is required; scaling to multiple workers would duplicate scans.
+Upstox V3 candle API has request limits (50/second, 500/minute, 2,000/30 minutes). The app caps concurrency at five **and globally spaces its candle API requests 0.4 seconds apart** (150/minute), even across retries. On a 429 it pauses all requests for at least 75 seconds (or longer when `Retry-After` asks for it), then resumes. Successfully evaluated stocks/windows are recorded so a retry fetches only unfinished work. Weekend backfill of 218 stocks can take several minutes; leave the page open on Render Free to prevent idle spin-down. Other apps using the same Upstox user still share its limit, so a longer wait may be needed. Single-worker Render instance is required; scaling to multiple workers would duplicate scans.
 
 ## Security and data
 
