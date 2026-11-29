@@ -1,6 +1,6 @@
-import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js?v=1.1.1";
-import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js?v=1.1.1";
-import { evaluateWatchlist } from "./watchlist.js?v=1.1.1";
+import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js?v=1.1.2";
+import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js?v=1.1.2";
+import { evaluateWatchlist } from "./watchlist.js?v=1.1.2";
 
 const $ = (selector) => document.querySelector(selector);
 const scanButton = $("#scan-button");

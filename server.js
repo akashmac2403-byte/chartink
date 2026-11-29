@@ -57,7 +57,7 @@ function reply(res, status, value) {
 export async function requestHandler(req, res) {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
-    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.1.1" });
+    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.1.2" });
     if (path === "/auth/login" && req.method === "GET") return startLogin(req, res);
     if (path === "/auth/callback" && req.method === "GET") return await finishLogin(req, res);
     if (path === "/auth/logout" && req.method === "GET") return logout(req, res);
