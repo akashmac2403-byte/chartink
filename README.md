@@ -17,13 +17,12 @@ Data is NSE cash (Upstox NSE_EQ), not futures, so one to three extra or missing 
 
 ## Panel
 
-- **Candle** selector:
-  - **Latest candle** (default) shows stocks on the most recent candle with hits.
-  - Pick any time of today to see that candle's list.
-  - **All today** shows each stock once, at its first hit.
+- **Candle** selector lists 09:15–15:25 in five-minute steps. After market hours it defaults to **09:25**. Select a candle and press **Scan**; only that candle's matches are shown. There is no all-window view.
+- During market hours, the initial view and automatic scans follow the latest completed candle until you manually select a time. Your manual selection stays pinned while automatic data updates continue.
 - Candle time = candle start, as on Chartink. "09:25" is ready at about 9:30.
 - **Sector · gainer rank:** the stock's NSE sector index and its position among 17 sector indices by % change vs previous close at that candle (#1 = top gainer). The rank is green when it is top-5 and the sector is up. It is red when the sector is down.
-- **Auto scan** runs about 20 seconds after every 5-minute close while the page is open, including the 15:25 candle at 15:30:20 IST.
+- **Auto scan** is on by default. It runs about 20 seconds after every 5-minute close while the page is open, including the 15:25 candle at 15:30:20 IST. Turn the checkbox off to pause it.
+- A previously fetched candle is shown from the browser cache when you press Scan, without repeating 218 Upstox calls. Initial history collection takes a few minutes. Each live refresh fetches one intraday response per stock; the shared queue spaces those requests by 200 ms, so a full 218-stock refresh takes at least about 44 seconds.
 - **Alerts + sound** beeps and notifies for new stocks on the latest candle.
 
 ## Deploy on Render

@@ -36,8 +36,7 @@
           </div>
           <div class="control-actions">
             <label class="toggle"><input id="alerts" type="checkbox" /><span class="toggle-track"></span><span>Alerts + sound</span></label>
-            <label class="toggle"><input id="auto-scan" type="checkbox" /><span class="toggle-track"></span><span>Auto scan · 5 min</span></label>
-            <button id="scan-button" class="button button-primary" disabled>Scan now</button>
+            <label class="toggle"><input id="auto-scan" type="checkbox" checked /><span class="toggle-track"></span><span>Auto scan · 5 min</span></label>
           </div>
           <div id="progress-bar" class="progress-bar hidden"><span></span></div>
         </section>
@@ -46,14 +45,15 @@
           <div class="section-title">
             <div><div class="eyebrow">CHARTINK LOGIC · 5 MIN</div><h2>Watchlist scanner</h2></div>
             <div class="board-tools">
-              <label class="toggle watch-window">Candle <select id="watch-window"><option value="LATEST">Latest candle</option></select></label>
+              <label class="toggle watch-window">Candle <select id="watch-window"><option value="09:25">09:25</option></select></label>
+              <button id="scan-button" class="button button-primary" disabled>Scan</button>
               <span id="watch-meta" class="muted">No scan yet</span>
             </div>
           </div>
           <div id="watch-empty" class="empty-state small-empty"><strong>No results yet. Connect Upstox to scan.</strong></div>
           <div class="table-wrap watch-wrap">
             <table id="watch-table" class="hidden">
-              <thead><tr><th>SYMBOL</th><th>SECTOR · GAINER RANK</th><th>CANDLE</th></tr></thead>
+              <thead><tr><th>SYMBOL</th><th>SECTOR · GAINER RANK</th></tr></thead>
               <tbody id="watch-body"></tbody>
             </table>
           </div>
