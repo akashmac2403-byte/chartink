@@ -57,7 +57,7 @@ function reply(res, status, value) {
 export async function requestHandler(req, res) {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
-    if (path === "/health") return reply(res, 200, { status: "ok" });
+    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.1.1" });
     if (path === "/auth/login" && req.method === "GET") return startLogin(req, res);
     if (path === "/auth/callback" && req.method === "GET") return await finishLogin(req, res);
     if (path === "/auth/logout" && req.method === "GET") return logout(req, res);
@@ -76,6 +76,7 @@ export async function requestHandler(req, res) {
     if (!asset || (req.method !== "GET" && req.method !== "HEAD")) return reply(res, 404, { error: "Not found" });
     const content = await readFile(join(root, asset[0]));
     res.writeHead(200, { "Content-Type": asset[1], "Content-Length": content.length,
+      "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0",
       "X-Content-Type-Options": "nosniff" });
     res.end(req.method === "HEAD" ? undefined : content);
   } catch (error) {
