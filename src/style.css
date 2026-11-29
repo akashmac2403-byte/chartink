@@ -165,4 +165,4 @@ td.sector-against { color: #ff8a8a; }
 .watch-section { border-color: #2f4a63; }
 .watch-window { gap: 8px; }
 .watch-window select { background: #17241e; color: #eaf2ed; border: 1px solid var(--border); border-radius: 7px; padding: 4px 8px; font: inherit; font-size: 11px; }
-.watch-wrap { max-width: 560px; }
+.watch-wrap { max-width: 760px; }

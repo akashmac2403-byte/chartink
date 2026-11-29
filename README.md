@@ -17,6 +17,8 @@ Data is NSE cash (Upstox NSE_EQ), not futures, so one to three extra or missing 
 
 ## Panel
 
+- **% NOW** is the stock's latest price vs the previous day's close, green when up and red when down. It refreshes on every scan. **LTP** is that latest price. Hover the % to see both.
+
 - **Candle** selector:
   - **Latest candle** (default) shows the stocks that passed on the latest candle.
   - Pick any time of today to see that candle's list.

@@ -207,18 +207,22 @@ function renderWatchlist(rows, fromScan = false) {
   const pick = select.value === "LATEST" ? times.at(-1) : select.value;
   const list = [];
   for (const item of rows) for (const hit of item.hits) {
-    if (pick === "ALL" ? hit === item.hits[0] : hit.time === pick) list.push({ symbol: item.symbol, hit });
+    if (pick === "ALL" ? hit === item.hits[0] : hit.time === pick) list.push({ symbol: item.symbol, hit, chgNow: item.chgNow, ltp: item.ltp });
   }
   list.sort((a, b) => a.hit.time.localeCompare(b.hit.time) || a.symbol.localeCompare(b.symbol));
   const body = $("#watch-body");
   body.replaceChildren();
-  for (const { symbol, hit } of list) {
+  for (const { symbol, hit, chgNow, ltp } of list) {
     const row = document.createElement("tr");
     setCell(row, symbol, "symbol");
     const sec = ranker(symbol, "BUY", hit.candleTime);
     setCell(row, sec ? sec.label + "  #" + sec.rank : "—",
       sec ? (sec.change <= 0 ? "sector sector-against" : sec.rank <= 5 ? "sector sector-top" : "sector") : "sector");
     setCell(row, hit.time);
+    const chg = Number.isFinite(chgNow) ? (chgNow > 0 ? "+" : "") + chgNow.toFixed(2) + "%" : "—";
+    const cell = setCell(row, chg, chgNow > 0 ? "positive" : chgNow < 0 ? "negative" : "muted");
+    cell.title = Number.isFinite(ltp) ? "LTP ₹" + ltp.toFixed(2) + " vs previous close" : "";
+    setCell(row, Number.isFinite(ltp) ? "₹" + ltp.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
     body.appendChild(row);
   }
   $("#watch-meta").textContent = list.length + " stocks" + (pick && pick !== "ALL" ? " · " + pick + " candle" : "");

@@ -21,7 +21,7 @@ function merge(a, b) {
   return [...map.values()].sort((x, y) => Date.parse(x.t) - Date.parse(y.t));
 }
 
-// Returns { hits: [{time, candleTime}], lastCandleTime } or null.
+// Returns { hits: [{time, candleTime}], lastCandleTime, ltp, prevClose, chgNow } or null.
 export function evaluateWatchlist({ dailyBars, historicalFiveMinute, currentFiveMinute, now = new Date(), rules = RULES }) {
   const all = merge(historicalFiveMinute, currentFiveMinute).filter((bar) => Date.parse(bar.t) + DAY_MS <= now.getTime());
   if (all.length < 60) return null;
@@ -48,5 +48,7 @@ export function evaluateWatchlist({ dailyBars, historicalFiveMinute, currentFive
     if (pass) hits.push({ time: clock(bar.t), candleTime: bar.t });
     dayHigh = Math.max(dayHigh, bar.h);
   }
-  return { hits, lastCandleTime: all.at(-1).t };
+  const ltp = (currentFiveMinute || []).at(-1)?.c ?? all.at(-1).c; // latest price, forming candle included
+  const prevClose = prior.at(-1)?.c ?? all[first - 1].c;
+  return { hits, lastCandleTime: all.at(-1).t, ltp, prevClose, chgNow: 100 * (ltp / prevClose - 1) };
 }
