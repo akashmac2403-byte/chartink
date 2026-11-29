@@ -19,20 +19,21 @@ export default async function handler(req, res) {
   if (stocks.some((stock) => !/^(NSE_EQ\|[A-Z0-9]+|NSE_INDEX\|.+)$/.test(String(stock.instrumentKey || "")))) {
     return res.status(400).json({ error: "An NSE equity instrument key is invalid." });
   }
-  // Watchlist only needs ~40 previous 5-minute candles and yesterday's daily high.
+  // Watchlist: ~40 previous 5-minute candles. Pine signals (PRIME / S1): 20 days of 09:15 volumes,
+  // 52-week and all-time highs, previous week / month levels, so daily history goes back to 2000.
   const toDate = istDate();
-  const minuteFrom = shiftDate(toDate, -7);
-  const dailyFrom = shiftDate(toDate, -20);
+  const minuteFrom = shiftDate(toDate, -27);
+  const dailyRanges = [["2000-01-01", "2009-12-31"], ["2010-01-01", "2019-12-31"], ["2020-01-01", toDate]];
   const results = await mapLimit(stocks, 6, async (stock) => {
-    const [minutes, days] = await Promise.all([
+    const [minutes, ...days] = await Promise.all([
       upstoxGet(session.token, makePath(stock.instrumentKey, "minutes", "5", toDate, minuteFrom)),
-      upstoxGet(session.token, makePath(stock.instrumentKey, "days", "1", toDate, dailyFrom))
+      ...dailyRanges.map(([from, to]) => upstoxGet(session.token, makePath(stock.instrumentKey, "days", "1", to, from)))
     ]);
     return {
       symbol: stock.symbol,
       instrumentKey: stock.instrumentKey,
       fiveMinute: normalizeCandles(minutes),
-      daily: normalizeCandles(days)
+      daily: normalizeCandles({ data: { candles: days.flatMap((item) => item?.data?.candles || []) } })
     };
   });
   const firstFailure = results.find((row) => row?.error);

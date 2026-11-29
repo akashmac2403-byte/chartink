@@ -1,6 +1,7 @@
-import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js?v=1.1.2";
-import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js?v=1.1.2";
-import { evaluateWatchlist } from "./watchlist.js?v=1.1.2";
+import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js?v=1.2.0";
+import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js?v=1.2.0";
+import { evaluateWatchlist } from "./watchlist.js?v=1.2.0";
+import { evaluateSignals } from "./signals.js?v=1.2.0";
 
 const $ = (selector) => document.querySelector(selector);
 const scanButton = $("#scan-button");
@@ -15,6 +16,10 @@ let sectorList = [];
 let sectorData = {};
 let lastWatch = [];
 let seenLatest = new Set();
+let seenSignals = new Set();
+let lastSignalRows = [];
+const HIST_VERSION = 2; // v1.2: 27 days of 5-minute + daily from 2000 (needed by PRIME / S1)
+const SIGNAL_CANDLES = ["09:20", "09:25"];
 let scanBusy = false;
 let autoTimer = null;
 let toastTimer = null;
@@ -104,18 +109,18 @@ async function loadUniverse() {
   }
 }
 
-// One download a day: 7 days of 5-minute candles + 20 days of daily candles per stock and sector index.
+// One download a day: 27 days of 5-minute candles + daily candles since 2000 per stock and index.
 async function loadHistory() {
   const cached = await getAllHistory();
   const byKey = new Map(cached.map((item) => [item.instrumentKey, item]));
   const today = istDate();
   const needed = [...universe, { symbol: "NIFTY", instrumentKey: benchmarkKey }, ...sectorList]
-    .filter((stock) => { const item = byKey.get(stock.instrumentKey); return !item || item.sessionDate !== today; });
+    .filter((stock) => { const item = byKey.get(stock.instrumentKey); return !item || item.sessionDate !== today || item.histVersion !== HIST_VERSION; });
   if (!needed.length) return;
   let done = 0;
   await runPool(batches(needed, 3), 2, async (group) => {
     const result = await requestJSON("/api/history", { method: "POST", body: JSON.stringify({ stocks: group }) });
-    const rows = result.results.filter((row) => !row.error).map((row) => ({ ...row, sessionDate: today, savedAt: Date.now() }));
+    const rows = result.results.filter((row) => !row.error).map((row) => ({ ...row, sessionDate: today, histVersion: HIST_VERSION, savedAt: Date.now() }));
     await saveHistoryBatch(rows);
     done += group.length;
     setProgress("Loading candle history: " + done + " / " + needed.length, 5 + 90 * done / needed.length);
@@ -137,7 +142,7 @@ async function scanNow() {
     await loadHistory();
     const byKey = new Map((await getAllHistory()).map((item) => [item.instrumentKey, item]));
     const live = marketIsOpen();
-    let session, now, today = {}, sectorBars = {};
+    let session, now, today = {}, sectorBars = {}, benchToday = [];
     if (live) {
       setProgress("Fetching current 5-minute candles…", 5);
       const groups = batches(universe, 50);
@@ -151,6 +156,7 @@ async function scanNow() {
         setProgress("Fetching current 5-minute candles: " + done + " / " + universe.length, 5 + 85 * done / universe.length);
       });
       for (const res of responses) for (const row of res.results || []) if (row?.candles) today[row.instrumentKey] = row.candles;
+      benchToday = responses.find((res) => Array.isArray(res.benchmark) && res.benchmark.length)?.benchmark || [];
       sectorBars = responses.find((res) => res.sectors && Object.keys(res.sectors).length)?.sectors || {};
       session = istDate();
       now = new Date();
@@ -170,6 +176,7 @@ async function scanNow() {
       if (!(prevClose > 0)) prevClose = (cache?.fiveMinute || []).filter((bar) => istDate(new Date(bar.t)) < session).at(-1)?.c;
       if (bars.length && prevClose > 0) sectorData[sec.id] = { prevClose, bars };
     }
+    const niftyBars = mergeBars(byKey.get(benchmarkKey)?.fiveMinute, benchToday);
     const rows = [];
     for (const stock of universe) {
       const cache = byKey.get(stock.instrumentKey);
@@ -177,7 +184,18 @@ async function scanNow() {
       const history = (cache.fiveMinute || []).filter((bar) => istDate(new Date(bar.t)) < session);
       const watch = evaluateWatchlist({ dailyBars: cache.daily, historicalFiveMinute: history,
         currentFiveMinute: today[stock.instrumentKey] || [], now });
-      if (watch?.hits.length) rows.push({ symbol: stock.symbol, ...watch });
+      if (watch?.hits.length) {
+        const item = { symbol: stock.symbol, ...watch, signals: [] };
+        // Pine signals only for stocks scanned on the 09:20 or 09:25 candle
+        if (watch.hits.some((hit) => SIGNAL_CANDLES.includes(hit.time))) {
+          try {
+            item.signals = evaluateSignals({ dailyBars: cache.daily, session, now,
+              fiveMinute: mergeBars(cache.fiveMinute, today[stock.instrumentKey]), niftyFiveMinute: niftyBars })
+              .filter((sig) => SIGNAL_CANDLES.includes(sig.time));
+          } catch (error) { console.warn("signal check failed", stock.symbol, error); }
+        }
+        rows.push(item);
+      }
       if (live && today[stock.instrumentKey]?.length) {
         const merged = mergeBars(cache.fiveMinute, today[stock.instrumentKey]);
         if (merged.length !== cache.fiveMinute.length) { cache.fiveMinute = merged; await saveHistoryBatch([cache]); }
@@ -185,6 +203,7 @@ async function scanNow() {
     }
     $("#session-label").textContent = (live ? "Live session · " : "Last trading session · ") + session;
     renderWatchlist(rows, true);
+    renderSignals(rows, true);
     setProgress("Scan complete at " + new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST }).format(new Date()) +
       (live ? ". Next scan after the next 5-minute close." : "."), null);
   } catch (error) {
@@ -229,6 +248,48 @@ function renderWatchlist(rows, fromScan = false) {
   $("#watch-table").classList.toggle("hidden", list.length === 0);
   $("#watch-empty").classList.toggle("hidden", list.length > 0);
   if (fromScan) notifyNew(rows, times.at(-1));
+}
+
+const SIGNAL_ORDER = ["TOP PICK", "BOTH", "S1 BUY", "PRIME BUY"];
+function renderSignals(rows, fromScan = false) {
+  lastSignalRows = rows;
+  const ranker = makeSectorRanker(sectorData);
+  const list = rows.filter((item) => item.signals?.length).map((item) => {
+    const scan = item.hits.filter((hit) => SIGNAL_CANDLES.includes(hit.time));
+    const main = SIGNAL_ORDER.map((type) => item.signals.find((sig) => sig.type === type)).find(Boolean);
+    const labels = [...new Set(item.signals.map((sig) => sig.type + " " + sig.time))]
+      .sort((a, b) => SIGNAL_ORDER.indexOf(a.replace(/ \d\d:\d\d$/, "")) - SIGNAL_ORDER.indexOf(b.replace(/ \d\d:\d\d$/, "")));
+    return { ...item, scan, main, labels, sec: ranker(item.symbol, "BUY", scan[0]?.candleTime || item.hits[0].candleTime) };
+  }).sort((a, b) => SIGNAL_ORDER.indexOf(a.main.type) - SIGNAL_ORDER.indexOf(b.main.type) || a.main.time.localeCompare(b.main.time) || a.symbol.localeCompare(b.symbol));
+  const body = $("#signal-body");
+  body.replaceChildren();
+  const money = (v) => Number.isFinite(v) ? "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+  for (const item of list) {
+    const row = document.createElement("tr");
+    if (["TOP PICK", "BOTH"].includes(item.main.type)) row.classList.add("row-strong");
+    setCell(row, item.symbol, "symbol");
+    setCell(row, item.sec ? item.sec.label + "  #" + item.sec.rank : "—",
+      item.sec ? (item.sec.change <= 0 ? "sector sector-against" : item.sec.rank <= 5 ? "sector sector-top" : "sector") : "sector");
+    setCell(row, item.scan.map((hit) => hit.time).join(" · "));
+    const sig = setCell(row, item.labels.join(" · "), "signal-cell");
+    sig.title = item.signals.map((s) => s.type + " " + s.time + " (" + s.note + ")").join("\n");
+    setCell(row, money(item.main.entry));
+    setCell(row, money(item.main.stop), "negative");
+    setCell(row, money(item.main.target), "positive");
+    setCell(row, Number.isFinite(item.chgNow) ? (item.chgNow > 0 ? "+" : "") + item.chgNow.toFixed(2) + "%" : "—",
+      item.chgNow > 0 ? "positive" : item.chgNow < 0 ? "negative" : "muted");
+    body.appendChild(row);
+  }
+  $("#signal-meta").textContent = list.length + " stocks";
+  $("#signal-table").classList.toggle("hidden", list.length === 0);
+  $("#signal-empty").classList.toggle("hidden", list.length > 0);
+  if (!fromScan) return;
+  const fresh = list.filter((item) => !seenSignals.has(item.symbol));
+  list.forEach((item) => seenSignals.add(item.symbol));
+  if (!fresh.length || !$("#alerts").checked || !marketIsOpen()) return;
+  const text = fresh.map((item) => item.symbol + " " + item.main.type).join(", ");
+  if ("Notification" in window && Notification.permission === "granted") new Notification("Pine signal on watchlist stock", { body: text });
+  showToast("SIGNAL: " + text);
 }
 
 function notifyNew(rows, latest) {

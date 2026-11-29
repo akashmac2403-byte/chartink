@@ -168,3 +168,9 @@ td.sector-against { color: #ff8a8a; }
 .watch-wrap { max-width: 900px; }
 #watch-table { min-width: 0; }
 #watch-table th, #watch-table td { padding-left: 16px; padding-right: 16px; }
+.signal-wrap { max-width: 1200px; }
+#signal-table { min-width: 0; }
+#signal-table th, #signal-table td { padding-left: 14px; padding-right: 14px; }
+#signal-table td.signal-cell { color: #f3d27a; font-weight: 700; white-space: normal; min-width: 180px; }
+#signal-table tbody tr.row-strong td { background: #14301f; border-top-color: #2f7a4f; }
+#signal-table tbody tr.row-strong td:first-child { box-shadow: inset 4px 0 #44d39a; }

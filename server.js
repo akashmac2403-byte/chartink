@@ -20,6 +20,7 @@ const assets = new Map([
   ["/src/store.js", ["src/store.js", "text/javascript; charset=utf-8"]],
   ["/src/sectors.js", ["src/sectors.js", "text/javascript; charset=utf-8"]],
   ["/src/watchlist.js", ["src/watchlist.js", "text/javascript; charset=utf-8"]],
+  ["/src/signals.js", ["src/signals.js", "text/javascript; charset=utf-8"]],
   ["/src/style.css", ["src/style.css", "text/css; charset=utf-8"]]
 ]);
 
@@ -57,7 +58,7 @@ function reply(res, status, value) {
 export async function requestHandler(req, res) {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
-    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.1.2" });
+    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.2.0" });
     if (path === "/auth/login" && req.method === "GET") return startLogin(req, res);
     if (path === "/auth/callback" && req.method === "GET") return await finishLogin(req, res);
     if (path === "/auth/logout" && req.method === "GET") return logout(req, res);

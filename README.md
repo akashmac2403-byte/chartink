@@ -15,6 +15,20 @@ These match the Chartink screener `[0] 5 minute Close > Ema(Daily Close,20)`, `V
 
 Data is NSE cash (Upstox NSE_EQ), not futures, so one to three extra or missing stocks per candle can happen because of the volume rule.
 
+## Signal panel (v1.2)
+
+- A second table below the watchlist. It lists stocks that the watchlist scanned on the **09:20 or 09:25 candle** and that also got a **BUY** from either Pine script on the **09:20 or 09:25 candle**:
+  - **PRIME BUY**: both scripts.
+  - **S1 BUY**: filters OK, both scripts.
+  - **TOP PICK**: Script 1. An S1 OK signal by 09:30 with a PRIME BUY at or before it.
+  - **BOTH**: Script 2. PRIME and S1 OK, both by 09:40.
+- Each row shows the stock's sector and gainer rank, the scan candle and all signals.
+- **Entry / SL / Target 1:2** come from the strongest signal, in this order: TOP PICK, then BOTH, then S1, then PRIME.
+- Rows with TOP PICK or BOTH are green.
+- **Alerts + sound** also fires when a new stock enters this panel.
+- The Pine logic is recomputed in `src/signals.js`, the same port used in the Oct–Nov backtests. It is checked on 26 Nov: BSE and MCX S1 BUY at 09:25, with entry and SL the same as on TradingView. Data is NSE cash, so a few signals can differ from the chart.
+- History now covers 27 days of 5-minute candles and daily candles since 2000, which PRIME and S1 need. Because of this, the first load each day takes a few minutes (about 4 Upstox requests per stock).
+
 ## Panel
 
 - **% NOW** is the stock's latest price vs the previous day's close, green when up and red when down. It refreshes on every scan. **LTP** is that latest price. Hover the % to see both.
@@ -47,7 +61,7 @@ Data is NSE cash (Upstox NSE_EQ), not futures, so one to three extra or missing 
 
    Never commit credentials to GitHub.
 5. Deploy, open the site, and click **Connect Upstox**.
-   - The first visit each day downloads 7 days of 5-minute candles and 20 days of daily candles for every F&O stock and sector index. This is paced to respect Upstox limits and takes a few minutes.
+   - The first visit each day downloads 27 days of 5-minute candles and daily candles since 2000 for every F&O stock and sector index. This is paced to respect Upstox limits and takes a few minutes.
    - After that, each scan is about 6 Upstox requests.
    - Outside market hours, the panel shows the last trading session from cached candles.
 
@@ -59,9 +73,10 @@ If you use the same Upstox app as another scanner, add this site's callback URL 
 - `lib/oauth.js`: Upstox login; the token is kept in an encrypted HTTP-only cookie
 - `lib/server.js`: rate-limited Upstox client
 - `api/universe.js`: active F&O stock list and sector index keys
-- `api/history.js`: 7-day 5-minute candles and 20-day daily candles
+- `api/history.js`: 27-day 5-minute candles and daily candles since 2000
 - `api/intraday.js`: today's 5-minute candles for stocks and sector indices
 - `src/watchlist.js`: the six rules
+- `src/signals.js`: PRIME / S1 / TOP PICK / BOTH BUY signals of the two Pine scripts
 - `src/sectors.js`: stock → sector map and gainer rank
 - `src/app.js`: the panel
 - `test/watchlist.test.js`: rule tests. Run them with `npm test`.

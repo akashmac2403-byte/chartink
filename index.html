@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#101915" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <title>Chartink Watchlist Scanner</title>
-    <link rel="stylesheet" href="/src/style.css?v=1.1.2" />
+    <link rel="stylesheet" href="/src/style.css?v=1.2.0" />
   </head>
   <body>
     <main class="shell">
       <header class="topbar">
         <a class="brand" href="/">
           <span class="brand-mark">W</span>
-          <span><strong>WATCHLIST</strong><small>CHARTINK LOGIC · NSE F&O · v1.1.2</small></span>
+          <span><strong>WATCHLIST</strong><small>CHARTINK LOGIC · NSE F&O · v1.2.0</small></span>
         </a>
         <div class="top-right">
           <span id="market-state" class="market-state"><i></i> Checking session</span>
@@ -64,10 +64,24 @@
           </div>
         </section>
 
+        <section class="results-section watch-section signal-section">
+          <div class="section-title">
+            <div><div class="eyebrow">WATCHLIST 09:20 / 09:25 + PINE SIGNAL</div><h2>Signal panel</h2></div>
+            <div class="board-tools"><span id="signal-meta" class="muted">No scan yet</span></div>
+          </div>
+          <div id="signal-empty" class="empty-state small-empty"><strong>No PRIME / S1 BUY on a 09:20 or 09:25 watchlist stock yet</strong></div>
+          <div class="table-wrap watch-wrap signal-wrap">
+            <table id="signal-table" class="hidden">
+              <thead><tr><th>SYMBOL</th><th>SECTOR · GAINER RANK</th><th>SCAN CANDLE</th><th>PINE SIGNAL</th><th>ENTRY</th><th>SL</th><th>TARGET 1:2</th><th>% NOW</th></tr></thead>
+              <tbody id="signal-body"></tbody>
+            </table>
+          </div>
+        </section>
+
         <details class="settings">
           <summary>Rules and data notes</summary>
           <div class="settings-body">
-            <p>% NOW = latest price vs previous day close (updates every scan). A stock is listed on a closed 5-minute candle when all six hold: Close &gt; EMA 20 of 5-minute closes · Volume &gt; 2 × average volume of the previous 20 candles · Close &gt; today's high up to the previous candle (09:15 candle: yesterday's high) · Close ≥ High × 0.95 · Close &gt; Open · Close &gt; previous candle close.</p>
+            <p>% NOW = latest price vs previous day close (updates every scan). Signal panel: stocks scanned on the 09:20 or 09:25 candle that also got a BUY from your Pine scripts on the 09:20 or 09:25 candle: PRIME BUY, S1 BUY (filters OK), TOP PICK (Script 1) or BOTH (Script 2). Entry / SL / target come from the strongest signal (TOP PICK, then BOTH, then S1, then PRIME); target = 1:2. A stock is listed on a closed 5-minute candle when all six hold: Close &gt; EMA 20 of 5-minute closes · Volume &gt; 2 × average volume of the previous 20 candles · Close &gt; today's high up to the previous candle (09:15 candle: yesterday's high) · Close ≥ High × 0.95 · Close &gt; Open · Close &gt; previous candle close.</p>
             <p>Candle time = candle start, as on Chartink ("09:25" is ready at about 9:30). Gainer rank = position of the stock's sector index among 17 sectors by % change vs previous close at that candle (#1 = top gainer). Data is NSE cash from Upstox, not futures, so a few volume-based hits can differ from Chartink.</p>
             <button id="clear-cache" class="button button-quiet">Clear local candle cache</button>
           </div>
@@ -75,6 +89,6 @@
       </section>
     </main>
     <div id="toast" class="toast hidden" role="status"></div>
-    <script type="module" src="/src/app.js?v=1.1.2"></script>
+    <script type="module" src="/src/app.js?v=1.2.0"></script>
   </body>
 </html>
