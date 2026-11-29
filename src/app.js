@@ -1,7 +1,7 @@
-import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js?v=1.2.0";
-import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js?v=1.2.0";
-import { evaluateWatchlist } from "./watchlist.js?v=1.2.0";
-import { evaluateSignals } from "./signals.js?v=1.2.0";
+import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js?v=1.3.0";
+import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js?v=1.3.0";
+import { evaluateWatchlist } from "./watchlist.js?v=1.3.0";
+import { evaluateSignals } from "./signals.js?v=1.3.0";
 
 const $ = (selector) => document.querySelector(selector);
 const scanButton = $("#scan-button");
@@ -288,8 +288,34 @@ function renderSignals(rows, fromScan = false) {
   list.forEach((item) => seenSignals.add(item.symbol));
   if (!fresh.length || !$("#alerts").checked || !marketIsOpen()) return;
   const text = fresh.map((item) => item.symbol + " " + item.main.type).join(", ");
-  if ("Notification" in window && Notification.permission === "granted") new Notification("Pine signal on watchlist stock", { body: text });
+  beep();
+  notify("Pine signal on watchlist stock", text, "signal");
   showToast("SIGNAL: " + text);
+}
+
+// Sound + notification that also work in the iPhone / Mac home-screen app (service-worker notifications).
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch {}
+}
+function beep() {
+  try {
+    unlockAudio();
+    const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+    osc.frequency.value = 880; gain.gain.value = 0.08;
+    osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.35);
+  } catch {}
+}
+async function notify(title, body, tag) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg) return await reg.showNotification(title, { body, tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png" });
+    new Notification(title, { body, tag });
+  } catch {}
 }
 
 function notifyNew(rows, latest) {
@@ -298,16 +324,9 @@ function notifyNew(rows, latest) {
   const fresh = keys.filter((key) => !seenLatest.has(key));
   keys.forEach((key) => seenLatest.add(key));
   if (!fresh.length || !$("#alerts").checked || !marketIsOpen()) return;
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator(); const gain = ctx.createGain();
-    osc.frequency.value = 880; gain.gain.value = 0.08;
-    osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.35);
-  } catch {}
+  beep();
   const names = fresh.map((key) => key.split(" ")[1]);
-  if ("Notification" in window && Notification.permission === "granted") {
-    new Notification("Watchlist " + latest, { body: names.join(", ") });
-  }
+  notify("Watchlist " + latest, names.join(", "), "watch-" + latest);
   showToast(latest + ": " + names.slice(0, 6).join(", ") + (names.length > 6 ? " +" + (names.length - 6) : ""));
 }
 
@@ -360,6 +379,7 @@ $("#auto-scan").addEventListener("change", () => {
   else stopAutoScan();
 });
 $("#alerts").addEventListener("change", async () => {
+  unlockAudio();
   if ($("#alerts").checked && "Notification" in window && Notification.permission === "default") {
     try { await Notification.requestPermission(); } catch {}
   }
@@ -370,6 +390,41 @@ $("#clear-cache").addEventListener("click", async () => {
   await clearAll();
   showToast("Local candle history cleared. It reloads on the next scan.");
 });
+
+// ---- Installed app (iPhone / Mac home screen)
+const isInstalledApp = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+document.addEventListener("click", unlockAudio, { once: true });
+
+// Upstox login can finish in Safari, whose cookies the installed app cannot see. The app keeps a random
+// hand-off id, opens the login, then collects its own session from /auth/claim.
+let claimTimer = null;
+async function claimSession() {
+  let id = null;
+  try { id = localStorage.getItem("watchlistHandoff"); } catch {}
+  if (!id) return;
+  try {
+    const result = await requestJSON("/auth/claim?handoff=" + encodeURIComponent(id));
+    if (result.connected) {
+      try { localStorage.removeItem("watchlistHandoff"); } catch {}
+      clearInterval(claimTimer);
+      location.reload();
+    }
+  } catch {}
+}
+$("#connect-upstox").addEventListener("click", (event) => {
+  if (!isInstalledApp()) return; // normal browser: plain redirect login
+  event.preventDefault();
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const id = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  try { localStorage.setItem("watchlistHandoff", id); } catch {}
+  window.open("/auth/login?handoff=" + id, "_blank");
+  setProgress("Finish the Upstox login, then come back to this app.", null);
+  clearInterval(claimTimer);
+  claimTimer = setInterval(claimSession, 2500);
+  setTimeout(() => clearInterval(claimTimer), 10 * 60 * 1000);
+});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") claimSession(); });
 
 setInterval(updateMarketState, 60000);
 updateMarketState();
