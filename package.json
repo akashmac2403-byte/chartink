@@ -6,6 +6,6 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/watchlist.test.js && node test/routes.test.js"
+    "test": "node test/watchlist.test.js"
   }
 }

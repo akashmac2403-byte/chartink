@@ -11,8 +11,8 @@
     <main class="shell">
       <header class="topbar">
         <a class="brand" href="/">
-          <span class="brand-mark">C</span>
-          <span><strong>Chartink Watchlist Scanner</strong><small>NSE F&O · 5-MINUTE CANDLES</small></span>
+          <span class="brand-mark">W</span>
+          <span><strong>WATCHLIST</strong><small>CHARTINK LOGIC · NSE F&O</small></span>
         </a>
         <div class="top-right">
           <span id="market-state" class="market-state"><i></i> Checking session</span>
@@ -20,8 +20,12 @@
       </header>
 
       <section id="dashboard">
-        <div class="toolbar">
-          <span id="session-label">F&amp;O stocks on closed 5-minute candles</span>
+        <div class="hero">
+          <div>
+            <div class="eyebrow">5-MINUTE SCREENER</div>
+            <h1>Watchlist <span>Scanner</span></h1>
+            <p id="session-label">F&amp;O stocks passing the Chartink rules on each closed 5-minute candle.</p>
+          </div>
           <div class="hero-actions">
             <a id="connect-upstox" href="/auth/login" class="button button-primary">Connect Upstox</a>
             <a id="disconnect-upstox" href="/auth/logout" class="button button-quiet hidden">Disconnect</a>
@@ -36,7 +40,8 @@
           </div>
           <div class="control-actions">
             <label class="toggle"><input id="alerts" type="checkbox" /><span class="toggle-track"></span><span>Alerts + sound</span></label>
-            <label class="toggle"><input id="auto-scan" type="checkbox" checked /><span class="toggle-track"></span><span>Auto scan · 5 min</span></label>
+            <label class="toggle"><input id="auto-scan" type="checkbox" /><span class="toggle-track"></span><span>Auto scan · 5 min</span></label>
+            <button id="scan-button" class="button button-primary" disabled>Scan now</button>
           </div>
           <div id="progress-bar" class="progress-bar hidden"><span></span></div>
         </section>
@@ -45,20 +50,27 @@
           <div class="section-title">
             <div><div class="eyebrow">CHARTINK LOGIC · 5 MIN</div><h2>Watchlist scanner</h2></div>
             <div class="board-tools">
-              <label class="toggle watch-window">Candle <select id="watch-window"><option value="09:25">09:25</option></select></label>
-              <button id="scan-button" class="button button-primary" disabled>Scan</button>
+              <label class="toggle watch-window">Candle <select id="watch-window"><option value="LATEST">Latest candle</option></select></label>
               <span id="watch-meta" class="muted">No scan yet</span>
             </div>
           </div>
-          <div id="watch-empty" class="empty-state small-empty"><strong>No results yet. Connect Upstox to scan.</strong></div>
+          <div id="watch-empty" class="empty-state small-empty"><strong>No stock passed on this candle</strong></div>
           <div class="table-wrap watch-wrap">
             <table id="watch-table" class="hidden">
-              <thead><tr><th>SYMBOL</th><th>SECTOR · GAINER RANK</th></tr></thead>
+              <thead><tr><th>SYMBOL</th><th>SECTOR · GAINER RANK</th><th>CANDLE</th></tr></thead>
               <tbody id="watch-body"></tbody>
             </table>
           </div>
         </section>
 
+        <details class="settings">
+          <summary>Rules and data notes</summary>
+          <div class="settings-body">
+            <p>A stock is listed on a closed 5-minute candle when all six hold: Close &gt; EMA 20 of 5-minute closes · Volume &gt; 2 × average volume of the previous 20 candles · Close &gt; today's high up to the previous candle (09:15 candle: yesterday's high) · Close ≥ High × 0.95 · Close &gt; Open · Close &gt; previous candle close.</p>
+            <p>Candle time = candle start, as on Chartink ("09:25" is ready at about 9:30). Gainer rank = position of the stock's sector index among 17 sectors by % change vs previous close at that candle (#1 = top gainer). Data is NSE cash from Upstox, not futures, so a few volume-based hits can differ from Chartink.</p>
+            <button id="clear-cache" class="button button-quiet">Clear local candle cache</button>
+          </div>
+        </details>
       </section>
     </main>
     <div id="toast" class="toast hidden" role="status"></div>

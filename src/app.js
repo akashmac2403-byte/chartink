@@ -1,5 +1,5 @@
 import { makeSectorRanker, prevCloseFromDaily } from "./sectors.js";
-import { getAllHistory, saveHistoryBatch } from "./store.js";
+import { clearAll, getAllHistory, saveHistoryBatch } from "./store.js";
 import { evaluateWatchlist } from "./watchlist.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -18,8 +18,6 @@ let seenLatest = new Set();
 let scanBusy = false;
 let autoTimer = null;
 let toastTimer = null;
-let manualPinned = false;
-let lastSessionDate = null;
 
 function istDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
@@ -31,41 +29,7 @@ function marketIsOpen(date = new Date()) {
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: IST, weekday: "short" }).format(date);
   const ist = new Date(date.getTime() + 330 * 60000);
   const minute = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-  // Allow the final 15:25 candle to be fetched at 15:30:20.
-  return weekday !== "Sat" && weekday !== "Sun" && minute >= 555 && minute < 931;
-}
-
-function latestClosedCandle(date = new Date()) {
-  const ist = new Date(date.getTime() + 330 * 60000);
-  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-  const start = Math.min(925, Math.floor(minutes / 5) * 5 - 5);
-  if (start < 555) return null;
-  return String(Math.floor(start / 60)).padStart(2, "0") + ":" + String(start % 60).padStart(2, "0");
-}
-
-function expectedSessionDate(date = new Date()) {
-  const day = istDate(date);
-  const weekday = new Date(day + "T12:00:00Z").getUTCDay();
-  const beforeOpen = !marketIsOpen(date) && latestClosedCandle(date) === null;
-  const daysBack = weekday === 0 ? 2 : weekday === 6 ? 1 : beforeOpen ? 1 : 0;
-  const target = new Date(day + "T12:00:00Z");
-  target.setUTCDate(target.getUTCDate() - daysBack);
-  if (target.getUTCDay() === 0) target.setUTCDate(target.getUTCDate() - 2);
-  if (target.getUTCDay() === 6) target.setUTCDate(target.getUTCDate() - 1);
-  return target.toISOString().slice(0, 10);
-}
-
-function fillCandleOptions() {
-  const select = $("#watch-window");
-  select.replaceChildren(...Array.from({ length: 75 }, (_, index) => {
-    const minutes = 555 + index * 5;
-    const time = String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
-    const option = document.createElement("option");
-    option.value = time;
-    option.textContent = time;
-    return option;
-  }));
-  select.value = "09:25";
+  return weekday !== "Sat" && weekday !== "Sun" && minute >= 555 && minute < 935;
 }
 
 function showToast(message, isError = false) {
@@ -122,20 +86,17 @@ function setCell(row, value, className = "") {
 
 async function loadUniverse() {
   $("#refresh-universe").disabled = true;
-  scanButton.disabled = true;
   setProgress("Loading active NSE F&O instruments…", 4);
   try {
     const result = await requestJSON("/api/universe");
     universe = result.stocks;
-    lastSessionDate = null;
-    lastWatch = [];
     benchmarkKey = result.benchmark || benchmarkKey;
     sectorList = Array.isArray(result.sectors) ? result.sectors : [];
     $("#universe-count").textContent = "· " + result.count + " F&O stocks";
+    scanButton.disabled = !universe.length;
     await loadHistory();
     setProgress(marketIsOpen() ? "Ready. Scan after a 5-minute candle closes." : "Ready. Showing the last trading session.", null);
-    await scanNow({ initial: true });
-    scheduleAutoScan();
+    if (!marketIsOpen()) await scanNow();
   } catch (error) {
     handleError(error);
   } finally {
@@ -148,19 +109,12 @@ async function loadHistory() {
   const cached = await getAllHistory();
   const byKey = new Map(cached.map((item) => [item.instrumentKey, item]));
   const today = istDate();
-  const expected = expectedSessionDate();
-  const sessionClose = Date.parse(expected + "T15:31:00+05:30");
   const needed = [...universe, { symbol: "NIFTY", instrumentKey: benchmarkKey }, ...sectorList]
-    .filter((stock) => {
-      const item = byKey.get(stock.instrumentKey);
-      return !item || item.sessionDate < expected || (Date.now() >= sessionClose && item.savedAt < sessionClose);
-    });
+    .filter((stock) => { const item = byKey.get(stock.instrumentKey); return !item || item.sessionDate !== today; });
   if (!needed.length) return;
   let done = 0;
-  await runPool(batches(needed, 6), 2, async (group) => {
+  await runPool(batches(needed, 3), 2, async (group) => {
     const result = await requestJSON("/api/history", { method: "POST", body: JSON.stringify({ stocks: group }) });
-    const failure = result.results.find((row) => row.error);
-    if (failure) throw new Error("History unavailable for " + (failure.symbol || failure.instrumentKey || "an instrument") + ": " + failure.error);
     const rows = result.results.filter((row) => !row.error).map((row) => ({ ...row, sessionDate: today, savedAt: Date.now() }));
     await saveHistoryBatch(rows);
     done += group.length;
@@ -175,29 +129,14 @@ function lastSession(byKey) {
   return istDate(new Date(last.t));
 }
 
-async function scanNow({ automatic = false, initial = false } = {}) {
+async function scanNow() {
   if (scanBusy || !universe.length) return;
-  const live = marketIsOpen();
-  const selected = $("#watch-window").value;
-  if (live && !latestClosedCandle()) {
-    setProgress("Waiting for the first 5-minute candle to close at 09:20 IST.", null);
-    return;
-  }
-  if (live && !automatic && !initial && selected > latestClosedCandle()) {
-    showToast(selected + " candle has not closed yet.", true);
-    return;
-  }
-  if (!automatic && !initial && lastSessionDate &&
-      (!live || (lastSessionDate === istDate() && selected <= (latestClosedCandle() || "")))) {
-    renderWatchlist(lastWatch, false, selected);
-    setProgress("Showing saved candle " + selected + ".", null);
-    return;
-  }
   scanBusy = true;
   scanButton.disabled = true;
   try {
     await loadHistory();
     const byKey = new Map((await getAllHistory()).map((item) => [item.instrumentKey, item]));
+    const live = marketIsOpen();
     let session, now, today = {}, sectorBars = {};
     if (live) {
       setProgress("Fetching current 5-minute candles…", 5);
@@ -208,8 +147,6 @@ async function scanNow({ automatic = false, initial = false } = {}) {
         responses[group.index] = await requestJSON("/api/intraday", { method: "POST",
           body: JSON.stringify({ stocks: group.stocks, benchmarkKey, includeBenchmark: group.index === 0,
             sectorKeys: group.index === 0 ? sectorList.map((sec) => sec.instrumentKey) : [] }) });
-        const failure = responses[group.index].results?.find((row) => row.error);
-        if (failure) throw new Error("Intraday candles unavailable for " + (failure.symbol || failure.instrumentKey || "an instrument") + ": " + failure.error);
         done += group.stocks.length;
         setProgress("Fetching current 5-minute candles: " + done + " / " + universe.length, 5 + 85 * done / universe.length);
       });
@@ -217,14 +154,6 @@ async function scanNow({ automatic = false, initial = false } = {}) {
       sectorBars = responses.find((res) => res.sectors && Object.keys(res.sectors).length)?.sectors || {};
       session = istDate();
       now = new Date();
-      for (const sec of sectorList) {
-        const fresh = sectorBars[sec.instrumentKey];
-        const cache = byKey.get(sec.instrumentKey);
-        if (cache && fresh?.length) {
-          cache.fiveMinute = mergeBars(cache.fiveMinute, fresh);
-          await saveHistoryBatch([cache]);
-        }
-      }
     } else {
       session = lastSession(byKey);
       now = new Date(Date.parse(session + "T15:35:00+05:30"));
@@ -255,10 +184,7 @@ async function scanNow({ automatic = false, initial = false } = {}) {
       }
     }
     $("#session-label").textContent = (live ? "Live session · " : "Last trading session · ") + session;
-    lastSessionDate = session;
-    const displayTime = live && !manualPinned && (automatic || initial) ? latestClosedCandle(now) || "09:25" : $("#watch-window").value;
-    $("#watch-window").value = displayTime;
-    renderWatchlist(rows, true, displayTime);
+    renderWatchlist(rows, true);
     setProgress("Scan complete at " + new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST }).format(new Date()) +
       (live ? ". Next scan after the next 5-minute close." : "."), null);
   } catch (error) {
@@ -269,13 +195,19 @@ async function scanNow({ automatic = false, initial = false } = {}) {
   }
 }
 
-function renderWatchlist(rows, fromScan = false, selected = $("#watch-window").value) {
+function renderWatchlist(rows, fromScan = false) {
   lastWatch = rows;
   const ranker = makeSectorRanker(sectorData);
+  const select = $("#watch-window");
   const times = [...new Set(rows.flatMap((item) => item.hits.map((hit) => hit.time)))].sort();
+  const wanted = select.value;
+  select.replaceChildren(...[["LATEST", "Latest candle"], ...times.map((t) => [t, t]), ["ALL", "All today"]]
+    .map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
+  select.value = [...select.options].some((o) => o.value === wanted) ? wanted : "LATEST";
+  const pick = select.value === "LATEST" ? times.at(-1) : select.value;
   const list = [];
   for (const item of rows) for (const hit of item.hits) {
-    if (hit.time === selected) list.push({ symbol: item.symbol, hit });
+    if (pick === "ALL" ? hit === item.hits[0] : hit.time === pick) list.push({ symbol: item.symbol, hit });
   }
   list.sort((a, b) => a.hit.time.localeCompare(b.hit.time) || a.symbol.localeCompare(b.symbol));
   const body = $("#watch-body");
@@ -286,12 +218,12 @@ function renderWatchlist(rows, fromScan = false, selected = $("#watch-window").v
     const sec = ranker(symbol, "BUY", hit.candleTime);
     setCell(row, sec ? sec.label + "  #" + sec.rank : "—",
       sec ? (sec.change <= 0 ? "sector sector-against" : sec.rank <= 5 ? "sector sector-top" : "sector") : "sector");
+    setCell(row, hit.time);
     body.appendChild(row);
   }
-  $("#watch-meta").textContent = list.length + " stocks · " + selected + " candle";
+  $("#watch-meta").textContent = list.length + " stocks" + (pick && pick !== "ALL" ? " · " + pick + " candle" : "");
   $("#watch-table").classList.toggle("hidden", list.length === 0);
   $("#watch-empty").classList.toggle("hidden", list.length > 0);
-  $("#watch-empty strong").textContent = "No stock passed on this candle";
   if (fromScan) notifyNew(rows, times.at(-1));
 }
 
@@ -337,7 +269,7 @@ function scheduleAutoScan() {
   const step = 5 * 60 * 1000;
   const delay = step - (Date.now() % step) + 20000;
   autoTimer = setTimeout(async () => {
-    if ($("#auto-scan").checked && marketIsOpen()) await scanNow({ automatic: true });
+    if ($("#auto-scan").checked && marketIsOpen()) await scanNow();
     scheduleAutoScan();
   }, delay);
 }
@@ -355,11 +287,8 @@ function updateMarketState() {
   element.classList.toggle("offline", !open);
 }
 
-scanButton.addEventListener("click", () => scanNow());
-$("#watch-window").addEventListener("change", () => {
-  manualPinned = true;
-  setProgress("Press Scan to view the " + $("#watch-window").value + " candle.", null);
-});
+scanButton.addEventListener("click", scanNow);
+$("#watch-window").addEventListener("change", () => renderWatchlist(lastWatch));
 $("#refresh-universe").addEventListener("click", () => loadUniverse());
 $("#auto-scan").addEventListener("change", () => {
   if ($("#auto-scan").checked) { showToast("Auto scan runs after every 5-minute candle close."); scheduleAutoScan(); }
@@ -372,8 +301,12 @@ $("#alerts").addEventListener("change", async () => {
   try { localStorage.setItem("watchlistAlerts", $("#alerts").checked ? "1" : "0"); } catch {}
 });
 try { if (localStorage.getItem("watchlistAlerts") === "1") $("#alerts").checked = true; } catch {}
+$("#clear-cache").addEventListener("click", async () => {
+  await clearAll();
+  showToast("Local candle history cleared. It reloads on the next scan.");
+});
+
 setInterval(updateMarketState, 60000);
-fillCandleOptions();
 updateMarketState();
 requestJSON("/api/auth-status").then((status) => {
   if (!status.configured) {
