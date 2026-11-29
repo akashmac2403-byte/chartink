@@ -15,27 +15,6 @@ These match the Chartink screener `[0] 5 minute Close > Ema(Daily Close,20)`, `V
 
 Data is NSE cash (Upstox NSE_EQ), not futures, so one to three extra or missing stocks per candle can happen because of the volume rule.
 
-## App on iPhone and Mac (v1.3)
-
-The scanner installs as an app. It opens full screen from its own icon, and every Render deploy updates it automatically. No App Store is needed.
-
-- **iPhone (iOS 16.4 or later):**
-  1. Open the site in **Safari**.
-  2. Tap Share → **Add to Home Screen** → Add.
-  3. Open **Watchlist** from the home screen.
-- **Mac:**
-  - **Safari (macOS 14 or later):** File → **Add to Dock**.
-  - **Chrome:** ⋮ menu → Cast, save and share → **Install page as app**.
-- **Connect Upstox inside the app:**
-  1. Tap Connect Upstox. The login opens in Safari.
-  2. When the page shows "Upstox connected", switch back to the app.
-  3. The app picks up the login within a few seconds through a one-time hand-off, which expires in 10 minutes.
-- **Alerts on iPhone:**
-  1. Turn on **Alerts + sound** inside the installed app.
-  2. Allow notifications.
-  - Notifications only work in the home-screen app, not in a Safari tab.
-  - iPhone pauses web apps in the background. Keep the app open on screen during 09:15–09:45 so auto scan and alerts keep running.
-
 ## Signal panel (v1.2)
 
 - A second table below the watchlist. It lists stocks that the watchlist scanned on the **09:20 or 09:25 candle** and that also got a **BUY** from either Pine script on the **09:20 or 09:25 candle**:
@@ -101,4 +80,3 @@ If you use the same Upstox app as another scanner, add this site's callback URL 
 - `src/sectors.js`: stock → sector map and gainer rank
 - `src/app.js`: the panel
 - `test/watchlist.test.js`: rule tests. Run them with `npm test`.
-- `manifest.webmanifest`, `sw.js`, `icons/`: installable app (name, icon, notifications, offline shell)

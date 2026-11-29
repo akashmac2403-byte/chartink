@@ -6,7 +6,7 @@ import authStatus from "./api/auth-status.js";
 import universe from "./api/universe.js";
 import history from "./api/history.js";
 import intraday from "./api/intraday.js";
-import { startLogin, finishLogin, logout, claimLogin } from "./lib/oauth.js";
+import { startLogin, finishLogin, logout } from "./lib/oauth.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const routes = new Map([
@@ -21,16 +21,7 @@ const assets = new Map([
   ["/src/sectors.js", ["src/sectors.js", "text/javascript; charset=utf-8"]],
   ["/src/watchlist.js", ["src/watchlist.js", "text/javascript; charset=utf-8"]],
   ["/src/signals.js", ["src/signals.js", "text/javascript; charset=utf-8"]],
-  ["/src/style.css", ["src/style.css", "text/css; charset=utf-8"]],
-  ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json; charset=utf-8"]],
-  ["/sw.js", ["sw.js", "text/javascript; charset=utf-8"]],
-  ["/icons/apple-touch-icon.png", ["icons/apple-touch-icon.png", "image/png"]],
-  ["/apple-touch-icon.png", ["icons/apple-touch-icon.png", "image/png"]],
-  ["/icons/icon-192.png", ["icons/icon-192.png", "image/png"]],
-  ["/icons/icon-512.png", ["icons/icon-512.png", "image/png"]],
-  ["/icons/icon-maskable-512.png", ["icons/icon-maskable-512.png", "image/png"]],
-  ["/favicon.ico", ["icons/favicon-32.png", "image/png"]],
-  ["/icons/favicon-32.png", ["icons/favicon-32.png", "image/png"]]
+  ["/src/style.css", ["src/style.css", "text/css; charset=utf-8"]]
 ]);
 
 async function parseBody(req) {
@@ -67,11 +58,10 @@ function reply(res, status, value) {
 export async function requestHandler(req, res) {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
-    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.3.0" });
+    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.2.0" });
     if (path === "/auth/login" && req.method === "GET") return startLogin(req, res);
     if (path === "/auth/callback" && req.method === "GET") return await finishLogin(req, res);
     if (path === "/auth/logout" && req.method === "GET") return logout(req, res);
-    if (path === "/auth/claim" && req.method === "GET") return claimLogin(req, res);
     const handler = routes.get(path);
     if (handler) {
       req.body = await parseBody(req);
