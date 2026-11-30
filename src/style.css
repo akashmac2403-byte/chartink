@@ -195,5 +195,6 @@ td.sector-against { color: #ff8a8a; }
 .live-badge.wait{color:#f2c14e;border-color:rgba(242,193,78,.4)}
 .live-badge.off{color:#e67a7a;border-color:rgba(230,122,122,.4)}
 @keyframes livepulse{0%{opacity:1}50%{opacity:.25}100%{opacity:1}}
-#signal-table tbody tr.row-near td { opacity: 0.8; }
-#signal-table tbody tr.row-near td.signal-cell { font-style: italic; }
+/* "≈" rows: same look as exact ones; a strong ≈ row gets an amber edge instead of green */
+#signal-table tbody tr.row-strong.row-near td { background: #2b2614; border-top-color: #8a7a2f; }
+#signal-table tbody tr.row-strong.row-near td:first-child { box-shadow: inset 4px 0 #e0b84a; }

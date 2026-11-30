@@ -119,14 +119,14 @@ function renderSignals(rows, fromScan = false) {
     const labels = [...new Set(item.signals.map((sig) => (sig.near ? "≈ " : "") + sig.type + " " + sig.time))]
       .sort((a, b) => a.startsWith("≈") - b.startsWith("≈") || SIGNAL_ORDER.indexOf(a.replace(/^≈ /, "").replace(/ \d\d:\d\d$/, "")) - SIGNAL_ORDER.indexOf(b.replace(/^≈ /, "").replace(/ \d\d:\d\d$/, "")));
     return { ...item, scan, main, near: !exact.length, labels, sec: ranker(item.symbol, "BUY", scan[0]?.candleTime || item.hits[0].candleTime) };
-  }).sort((a, b) => a.near - b.near || SIGNAL_ORDER.indexOf(a.main.type) - SIGNAL_ORDER.indexOf(b.main.type) || a.main.time.localeCompare(b.main.time) || a.symbol.localeCompare(b.symbol));
+  }).sort((a, b) => SIGNAL_ORDER.indexOf(a.main.type) - SIGNAL_ORDER.indexOf(b.main.type) || a.near - b.near || SIGNAL_ORDER.indexOf(a.main.type) - SIGNAL_ORDER.indexOf(b.main.type) || a.main.time.localeCompare(b.main.time) || a.symbol.localeCompare(b.symbol));
   const body = $("#signal-body");
   body.replaceChildren();
   const money = (v) => Number.isFinite(v) ? "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
   for (const item of list) {
     const row = document.createElement("tr");
     if (item.near) row.classList.add("row-near");
-    else if (["TOP PICK", "BOTH"].includes(item.main.type)) row.classList.add("row-strong");
+    if (["TOP PICK", "BOTH"].includes(item.main.type)) row.classList.add("row-strong");
     setCell(row, item.symbol, "symbol");
     setCell(row, item.sec ? item.sec.label + "  #" + item.sec.rank : "—",
       item.sec ? (item.sec.change <= 0 ? "sector sector-against" : item.sec.rank <= 5 ? "sector sector-top" : "sector") : "sector");
