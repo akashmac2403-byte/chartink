@@ -45,3 +45,5 @@ Upstox O 49,955 H 49,955 (red candle) vs TradingView O 49,700 H 49,850 (green) â
 The server now reads every stock's price at 09:14:30 (pre-open price) and 09:15:05 (first regular price). If the
 09:15 open equals the pre-open price it is replaced by the 09:15:05 price, and a high / low made only by the pre-open
 print is removed. Needs the server running (Upstox connected) before 09:14.
+- v2.1.4: if 09:15:05 was missed (late login, restart), the 09:15 candle is corrected from Upstox 1-minute candles
+  (only for 09:20 / 09:25 watchlist stocks, ~1 call each). That open is an estimate, so those signals show "â‰ˆ".

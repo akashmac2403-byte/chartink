@@ -100,6 +100,12 @@ export function startMock(port, now = () => Date.now()) {
     }
     if (!/^Bearer test-token/.test(req.headers.authorization || "")) return send({ status: "error", errors: [{ message: "Invalid token" }] }, 401);
     let m;
+    if ((m = url.pathname.match(/^\/v3\/historical-candle\/intraday\/([^/]+)\/minutes\/1$/))) {
+      calls.intraday++;
+      const key = decodeURIComponent(m[1]); const t = now();
+      const rows = minutesOf(key, dayStr(t)).filter((x) => x.ts + MIN <= t).map((x) => [istIso(x.ts), x.o, x.h, x.l, x.c, x.v, 0]);
+      return send({ status: "success", data: { candles: rows.reverse() } });
+    }
     if ((m = url.pathname.match(/^\/v3\/historical-candle\/intraday\/([^/]+)\/minutes\/5$/))) {
       calls.intraday++;
       const key = decodeURIComponent(m[1]);
