@@ -1,4 +1,4 @@
-import { makeSectorRanker } from "./sectors.js?v=2.0.0";
+import { makeSectorRanker } from "./sectors.js?v=2.1.0";
 
 // v2.0.0: the server does all Upstox work and pushes every scan here the moment a 5-minute candle closes.
 // This page only listens (Server-Sent Events): opening, refreshing or many tabs never load Upstox.

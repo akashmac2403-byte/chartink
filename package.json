@@ -1,11 +1,11 @@
 {
   "name": "chartink-watchlist-scanner",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/watchlist.test.js && node test/live.test.js ontime && node test/live.test.js late"
+    "test": "node test/watchlist.test.js && node test/live.test.js ontime && node test/live.test.js late && node test/nextday.test.js"
   }
 }

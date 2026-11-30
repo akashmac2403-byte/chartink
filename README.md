@@ -23,3 +23,13 @@ Server-side live scanner for the 6-rule Chartink 5-minute watchlist + PRIME / S1
 
 ## Roll back
 Redeploy the previous commit (v1.2.0) from Render → Manual Deploy → pick the older commit.
+
+## v2.1.0 – no more Upstox limit trouble
+- Every Upstox call is counted. Normal calls wait until they fit under 10/second, 400/minute and 1700 per 30 minutes
+  (Upstox allows 50 / 500 / 2000), so Upstox never answers "too many requests". The live calls (1-2 a minute) always go first.
+- First load: 3 calls per stock instead of 4 (all-time high/low now comes from one monthly-candle call).
+- After the close the server keeps today's candles. Next morning it only fetches each stock's official daily candle:
+  1 call per stock (~240 calls, under a minute) instead of the full download.
+- The server stays awake Monday 08:30 → Friday 16:00 (~450 of Render's 750 free hours) so that saved data survives the night.
+  `KEEP_AWAKE=market` = only market hours (then every morning is a full load), `KEEP_AWAKE=always` = 24×7.
+- If today's candles (late login / restart) can't all be fetched, it no longer gives up: it retries every 2 minutes by itself.

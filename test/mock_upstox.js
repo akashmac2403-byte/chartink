@@ -77,7 +77,8 @@ function dailyOf(key, from, to) {
   });
 }
 
-export const calls = { hist: 0, intraday: 0, ohlc: 0, total: 0 };
+export const calls = { hist: 0, intraday: 0, ohlc: 0, total: 0, tooMany: 0 };
+export const limit = { perMinute: Infinity, windowMs: 60000 }; const stamps = [];
 
 export function startMock(port, now = () => Date.now()) {
   const server = createServer((req, res) => {
@@ -93,18 +94,31 @@ export function startMock(port, now = () => Date.now()) {
       for (const [n, sym] of INDEXES) rows.push({ segment: "NSE_INDEX", instrument_key: "NSE_INDEX|" + n, trading_symbol: sym, name: n });
       return send(rows);
     }
-    if (req.headers.authorization !== "Bearer test-token") return send({ status: "error", errors: [{ message: "Invalid token" }] }, 401);
+    if (url.pathname !== "/instruments") {
+      const t = Date.now(); stamps.push(t); while (stamps[0] <= t - limit.windowMs) stamps.shift();
+      if (stamps.length > limit.perMinute) { calls.tooMany++; return send({ status: "error", errors: [{ message: "Too Many Request Sent" }] }, 429); }
+    }
+    if (!/^Bearer test-token/.test(req.headers.authorization || "")) return send({ status: "error", errors: [{ message: "Invalid token" }] }, 401);
     let m;
     if ((m = url.pathname.match(/^\/v3\/historical-candle\/intraday\/([^/]+)\/minutes\/5$/))) {
       calls.intraday++;
       const key = decodeURIComponent(m[1]);
       return send({ status: "success", data: { candles: fiveOf(key, dayStr(now()), now()).reverse() } });
     }
-    if ((m = url.pathname.match(/^\/v3\/historical-candle\/([^/]+)\/(minutes|days)\/(\d+)\/([\d-]+)\/([\d-]+)$/))) {
+    if ((m = url.pathname.match(/^\/v3\/historical-candle\/([^/]+)\/(minutes|days|months)\/(\d+)\/([\d-]+)\/([\d-]+)$/))) {
       calls.hist++;
       const key = decodeURIComponent(m[1]); const [, , unit, , to, from] = m;
       const today = dayStr(now());
       const last = to >= today ? new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10) : to;
+      if (unit === "months") {
+        const byMonth = new Map();
+        for (const row of dailyOf(key, from, last)) {
+          const mk = row[0].slice(0, 7); const b = byMonth.get(mk);
+          if (!b) byMonth.set(mk, [mk + "-01T00:00:00+05:30", row[1], row[2], row[3], row[4], row[5], 0]);
+          else { b[2] = Math.max(b[2], row[2]); b[3] = Math.min(b[3], row[3]); b[4] = row[4]; b[5] += row[5]; }
+        }
+        return send({ status: "success", data: { candles: [...byMonth.values()].reverse() } });
+      }
       if (unit === "days") return send({ status: "success", data: { candles: dailyOf(key, from, last).reverse() } });
       const candles = tradingDays(from, last).flatMap((d) => fiveOf(key, d));
       return send({ status: "success", data: { candles: candles.reverse() } });
