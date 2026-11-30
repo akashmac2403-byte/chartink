@@ -1,6 +1,7 @@
 // BUY signals of the user's two Pine scripts, recomputed on closed 5-minute candles:
 //   Script 1 "PRIME x S1 Confluence + W": PRIME BUY, S1 BUY (filters OK), TOP PICK (S1 OK by 09:30 with PRIME at/before it)
-//   Script 2 "NSE Morning Movers | PRIME + S1 (fixed)": PRIME BUY, S1 BUY (filters OK), BOTH (PRIME and S1 OK, both by 09:40)
+//   Script 2 "NSE Morning Movers | PRIME + S1 (fixed)": PRIME BUY, S1 BUY (filters OK), BOTH (first S1 OK by 09:40, with or after PRIME)
+//   Both scripts: "W" on TOP PICK / BOTH when yesterday closed within 0.75% of its high.
 // Same logic as the Oct–Nov backtests. Prices are NSE cash, so a few signals can differ from TradingView.
 const ist = (t) => new Date(Date.parse(t) + 330 * 60000).toISOString();
 const dayOf = (t) => ist(t).slice(0, 10);
@@ -187,20 +188,24 @@ function computeSignals({ dailyBars, fiveMinute, niftyFiveMinute, session, now =
     }
   }
 
+  // W = yesterday closed within 0.75% of its own high (both scripts tag TOP PICK / BOTH with it)
+  const priorW = pdc > 0 && 100 * (pdh - pdc) / pdc <= 0.75;
   const out = [];
-  const add = (type, s, note) => {
+  const add = (type, s, note, w = false) => {
     const r = s.entry - s.stop;
-    out.push({ type, time: s.t, entry: s.entry, stop: s.stop, target: s.entry + 2 * r, note });
+    out.push({ type, time: s.t, entry: s.entry, stop: s.stop, target: s.entry + 2 * r, note: note + (w ? " · W: yesterday closed near its high" : ""), w });
   };
   for (const p of PRM) add("PRIME BUY", p, p.route);
   for (const s of S1) if (s.ok) add("S1 BUY", s, s.stars + "★");
   for (const s of S1) {
     if (!s.ok || s.t > "09:30") continue;
     const p = PRM.find((x) => x.j <= s.j);
-    if (p) add("TOP PICK", s, "PRIME " + p.t + " + S1");
+    if (p) add("TOP PICK", s, "PRIME " + p.t + " + S1", priorW);
   }
+  // Script 2: BOTH only when the day's first S1 BUY (filters OK, 09:15-09:45 window) comes with or after PRIME.
+  // Entry = that S1 candle's close, SL = S1 stop (backtest: PRIME-after-S1 cases lost 3 of 3).
   const pB = PRM.find((x) => x.t <= "09:40");
   const sB = S1.find((x) => x.ok && x.t <= "09:40");
-  if (pB && sB) add("BOTH", sB.j >= pB.j ? sB : pB, "PRIME " + pB.t + " + S1 " + sB.t);
+  if (pB && sB && sB.j >= pB.j) add("BOTH", sB, "PRIME " + pB.t + " + S1 " + sB.t, priorW);
   return out;
 }

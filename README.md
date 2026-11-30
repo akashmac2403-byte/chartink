@@ -47,3 +47,5 @@ The server now reads every stock's price at 09:14:30 (pre-open price) and 09:15:
 print is removed. Needs the server running (Upstox connected) before 09:14.
 - v2.1.4: if 09:15:05 was missed (late login, restart), the 09:15 candle is corrected from Upstox 1-minute candles
   (only for 09:20 / 09:25 watchlist stocks, ~1 call each). That open is an estimate, so those signals show "≈".
+- v2.1.6: matched to "NSE Morning Movers | PRIME + S1 (fixed)": BOTH only when the day's first S1 BUY comes with or
+  after PRIME (by 09:40). "W" shown on TOP PICK / BOTH when yesterday closed within 0.75% of its high (both scripts).
