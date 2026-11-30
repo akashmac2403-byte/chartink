@@ -4,24 +4,30 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import authStatus from "./api/auth-status.js";
 import universe from "./api/universe.js";
-import history from "./api/history.js";
-import intraday from "./api/intraday.js";
-import { startLogin, finishLogin, logout } from "./lib/oauth.js";
+import { startLogin, finishLogin, logout, claimLogin, onLogin, sessionToken } from "./lib/oauth.js";
+import { startEngine, setToken, adoptToken, attachClient, statePayload, runScan, VERSION } from "./lib/live.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const routes = new Map([
-  ["/api/auth-status", authStatus], ["/api/universe", universe],
-  ["/api/history", history], ["/api/intraday", intraday]
+  ["/api/auth-status", authStatus], ["/api/universe", universe]
 ]);
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/src/app.js", ["src/app.js", "text/javascript; charset=utf-8"]],
-  ["/src/store.js", ["src/store.js", "text/javascript; charset=utf-8"]],
   ["/src/sectors.js", ["src/sectors.js", "text/javascript; charset=utf-8"]],
   ["/src/watchlist.js", ["src/watchlist.js", "text/javascript; charset=utf-8"]],
   ["/src/signals.js", ["src/signals.js", "text/javascript; charset=utf-8"]],
-  ["/src/style.css", ["src/style.css", "text/css; charset=utf-8"]]
+  ["/src/style.css", ["src/style.css", "text/css; charset=utf-8"]],
+  ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json; charset=utf-8"]],
+  ["/sw.js", ["sw.js", "text/javascript; charset=utf-8"]],
+  ["/icons/apple-touch-icon.png", ["icons/apple-touch-icon.png", "image/png"]],
+  ["/apple-touch-icon.png", ["icons/apple-touch-icon.png", "image/png"]],
+  ["/icons/icon-192.png", ["icons/icon-192.png", "image/png"]],
+  ["/icons/icon-512.png", ["icons/icon-512.png", "image/png"]],
+  ["/icons/icon-maskable-512.png", ["icons/icon-maskable-512.png", "image/png"]],
+  ["/favicon.ico", ["icons/favicon-32.png", "image/png"]],
+  ["/icons/favicon-32.png", ["icons/favicon-32.png", "image/png"]]
 ]);
 
 async function parseBody(req) {
@@ -58,10 +64,21 @@ function reply(res, status, value) {
 export async function requestHandler(req, res) {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
-    if (path === "/health") return reply(res, 200, { status: "ok", version: "1.2.0" });
+    if (path === "/health") return reply(res, 200, { status: "ok", version: VERSION });
+    if (path === "/api/state" || path === "/api/stream" || path === "/api/rescan") {
+      const token = sessionToken(req);
+      if (!token) return reply(res, 401, { error: "UPSTOX_LOGIN_REQUIRED", message: "Connect your Upstox account." });
+      adoptToken(token);
+      if (path === "/api/state") return reply(res, 200, statePayload());
+      if (path === "/api/stream") return attachClient(req, res);
+      if (req.method !== "POST") return reply(res, 405, { error: "Method not allowed" });
+      runScan();
+      return reply(res, 200, statePayload());
+    }
     if (path === "/auth/login" && req.method === "GET") return startLogin(req, res);
     if (path === "/auth/callback" && req.method === "GET") return await finishLogin(req, res);
     if (path === "/auth/logout" && req.method === "GET") return logout(req, res);
+    if (path === "/auth/claim" && req.method === "GET") return claimLogin(req, res);
     const handler = routes.get(path);
     if (handler) {
       req.body = await parseBody(req);
@@ -88,5 +105,7 @@ export async function requestHandler(req, res) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.PORT || 3000);
-  createServer(requestHandler).listen(port, "0.0.0.0", () => console.log("Watchlist scanner listening on port " + port));
+  onLogin((token) => setToken(token, { fromLogin: true }));
+  startEngine();
+  createServer(requestHandler).listen(port, "0.0.0.0", () => console.log("Watchlist scanner " + VERSION + " listening on port " + port));
 }

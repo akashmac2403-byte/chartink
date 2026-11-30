@@ -174,3 +174,24 @@ td.sector-against { color: #ff8a8a; }
 #signal-table td.signal-cell { color: #f3d27a; font-weight: 700; white-space: normal; min-width: 180px; }
 #signal-table tbody tr.row-strong td { background: #14301f; border-top-color: #2f7a4f; }
 #signal-table tbody tr.row-strong td:first-child { box-shadow: inset 4px 0 #44d39a; }
+
+/* v1.3 installed app (iPhone / Mac): respect the notch and home bar */
+@supports (padding: env(safe-area-inset-top)) {
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+}
+@media (max-width: 600px) {
+  .shell { width: calc(100% - 24px); }
+  .hero h1 { font-size: 34px; }
+  .controls { flex-wrap: wrap; gap: 12px; }
+  .control-actions { flex-wrap: wrap; gap: 10px; }
+  #watch-table th, #watch-table td, #signal-table th, #signal-table td { padding: 10px 9px; font-size: 11px; }
+  .section-title { flex-wrap: wrap; gap: 8px; }
+}
+
+.live-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.02em;border:1px solid rgba(255,255,255,.12);color:#a9b8b0}
+.live-badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.live-badge.on{color:#44d39a;border-color:rgba(68,211,154,.45);background:rgba(68,211,154,.08)}
+.live-badge.on::before{animation:livepulse 1.4s infinite}
+.live-badge.wait{color:#f2c14e;border-color:rgba(242,193,78,.4)}
+.live-badge.off{color:#e67a7a;border-color:rgba(230,122,122,.4)}
+@keyframes livepulse{0%{opacity:1}50%{opacity:.25}100%{opacity:1}}
