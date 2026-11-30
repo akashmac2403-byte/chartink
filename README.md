@@ -33,3 +33,8 @@ Redeploy the previous commit (v1.2.0) from Render → Manual Deploy → pick the
 - The server stays awake Monday 08:30 → Friday 16:00 (~450 of Render's 750 free hours) so that saved data survives the night.
   `KEEP_AWAKE=market` = only market hours (then every morning is a full load), `KEEP_AWAKE=always` = 24×7.
 - If today's candles (late login / restart) can't all be fetched, it no longer gives up: it retries every 2 minutes by itself.
+
+## v2.1.2
+- `/api/why?symbol=XYZ` shows, candle by candle, which PRIME rule passed or failed.
+- Signals that miss the Pine rules by at most 10% (volume, ATR distance, body, gap, RS…) are shown with "≈" and in
+  italics below the exact ones, because Upstox candles differ slightly from TradingView's. Exact signals stay as before.

@@ -28,13 +28,25 @@ function weekKey(day) {
 }
 
 // Returns [{ type, time, entry, stop, target, note }]: BUY signals of `session` on candles closed before `now`.
-export function evaluateSignals({ dailyBars, fiveMinute, niftyFiveMinute, session, now = new Date() }) {
+// Upstox candles differ slightly from TradingView's (volume of the first candle, ATR). A signal that the
+// exact rules miss by at most 10% is still returned, marked near: true, so it is shown with "≈".
+export function evaluateSignals(args) {
+  const exact = computeSignals(args, 1);
+  const key = (x) => x.type + " " + x.time;
+  const have = new Set(exact.map(key));
+  const near = computeSignals({ ...args, explain: null }, 0.9).filter((x) => !have.has(key(x)))
+    .map((x) => ({ ...x, near: true, note: x.note + " · near match (within 10% of the Pine rules)" }));
+  return [...exact, ...near];
+}
+
+function computeSignals({ dailyBars, fiveMinute, niftyFiveMinute, session, now = new Date(), explain = null }, tol = 1) {
   const done = now.getTime();
   const all = mergeBars(fiveMinute).filter((bar) => Date.parse(bar.t) + STEP <= done && dayOf(bar.t) <= session);
   const cur = all.filter((bar) => dayOf(bar.t) === session);
-  if (!cur.length || hm(cur[0].t) !== "09:15") return [];
+  const note = (x) => { if (explain) explain.push(x); };
+  if (!cur.length || hm(cur[0].t) !== "09:15") { note({ why: "today's first candle is not 09:15 (" + (cur[0] ? hm(cur[0].t) : "none") + ")" }); return []; }
   const P = (dailyBars || []).filter((bar) => dayOf(bar.t) < session);
-  if (P.length < 60) return [];
+  if (P.length < 60) { note({ why: "only " + P.length + " daily candles (need 60)" }); return []; }
   const idxOf = new Map(all.map((bar, i) => [bar.t, i]));
   const e20 = emaSeries(all.map((bar) => bar.c), 20);
   const atr = [];
@@ -84,7 +96,7 @@ export function evaluateSignals({ dailyBars, fiveMinute, niftyFiveMinute, sessio
       const t = hm(b.t);
       if (t > "10:25") break;
       const gi = idxOf.get(b.t);
-      if (gi < 25) continue;
+      if (gi < 25) { note({ t, prime: "not enough earlier candles" }); continue; }
       const pb = all[gi - 1];
       const r = b.h - b.l;
       const body = r > 0 ? Math.abs(b.c - b.o) / r : 0;
@@ -95,23 +107,36 @@ export function evaluateSignals({ dailyBars, fiveMinute, niftyFiveMinute, sessio
       const pr10 = all.slice(gi - 10, gi).reduce((a, x) => a + (x.h - x.l), 0) / 10;
       const pr5 = all.slice(gi - 5, gi).reduce((a, x) => a + (x.h - x.l), 0) / 5;
       const pATR = atr[gi - 1];
-      if (isO) { oH = b.h; oI = j; oBV = b.c > b.o && b.c > pdh && (b.c - pdh) / pdh * 100 <= 2; }
-      if (!(b.c > b.o) || !(rv >= 2)) continue;
+      if (isO) { oH = b.h; oI = j; oBV = b.c > b.o && b.c > pdh && (b.c - pdh) / pdh * 100 <= 2 / tol; }
+      const fx = (v) => Math.round(v * 100) / 100;
+      const info = { t, prime: null, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v, volRatio: fx(rv), pdh, openHigh: oH, openCandleOK: oBV,
+        ema20: fx(e20[gi]), bodyPct: fx(100 * body), closeInRangePct: fx(100 * bl), riskPct: fx(100 * (b.c - b.l) / b.c) };
+      if (!(b.c > b.o)) { note({ ...info, prime: "red candle" }); continue; }
+      if (!(rv >= 2 * tol)) { note({ ...info, prime: "volume only " + fx(rv) + "x of 20-candle average (need 2x)" }); continue; }
       const cross = (L) => b.c > L && pb.c <= L;
       let fresh = null;
       for (const [name, L] of [["PDH", pdh], ["PWH", pwh], ["PMH", pmh]]) {
         if (Number.isFinite(L) && cross(L) && (!fresh || L > fresh[1])) fresh = [name, L];
       }
-      const ext = (L) => b.c - L <= pATR * 1.5;
+      const ext = (L) => b.c - L <= pATR * 1.5 / tol;
       const routes = [];
-      if (isO && fresh && rv >= 2.5 && ext(fresh[1])) routes.push("OPENING");
+      if (isO && fresh && rv >= 2.5 * tol && ext(fresh[1])) routes.push("OPENING");
       if (oI >= 0 && j > oI && oBV && cross(oH) && ext(oH)) routes.push("FOLLOW");
       if ((nr4 || nr7) && cross(pdh) && ext(pdh)) routes.push("NR");
-      if (fresh && r >= 1.5 * pr5 && rv >= 2.5 && ext(fresh[1])) routes.push("MASTER");
-      if (fresh && r >= 1.3 * pr10 && ext(fresh[1])) routes.push("BREAK");
-      if (!routes.length || body < 0.5 || bl < 0.65 || !(b.c > e20[gi])) continue;
+      if (fresh && r >= 1.5 * tol * pr5 && rv >= 2.5 * tol && ext(fresh[1])) routes.push("MASTER");
+      if (fresh && r >= 1.3 * tol * pr10 && ext(fresh[1])) routes.push("BREAK");
+      const fails = [];
+      if (!routes.length) fails.push("no route: " + [
+        fresh ? null : "no fresh break of PDH/PWH/PMH",
+        oI >= 0 && j > oI ? (oBV ? (cross(oH) ? (ext(oH) ? null : "too far above opening high") : "did not cross opening high " + oH) : "opening candle not OK for FOLLOW (needs green and close 0-2% above PDH " + pdh + ")") : "FOLLOW only after 09:15"
+      ].filter(Boolean).join("; "));
+      if (body < 0.5 * tol) fails.push("body " + fx(100 * body) + "% (need 50%)");
+      if (bl < 0.65 * tol) fails.push("close at " + fx(100 * bl) + "% of range (need 65%)");
+      if (!(b.c > e20[gi])) fails.push("close below EMA20 " + fx(e20[gi]));
       const risk = 100 * (b.c - b.l) / b.c;
-      if (risk > 2 || !(risk > 0)) continue;
+      if (risk > 2 / tol || !(risk > 0)) fails.push("risk " + fx(risk) + "% (max 2%)");
+      if (fails.length) { note({ ...info, prime: fails.join(" | "), routes }); continue; }
+      note({ ...info, prime: "PRIME BUY (" + routes[0] + ")" });
       PRM.push({ j, t, entry: b.c, stop: b.l, route: routes[0] });
     }
   }
@@ -128,7 +153,7 @@ export function evaluateSignals({ dailyBars, fiveMinute, niftyFiveMinute, sessio
       const pb = all[gi - 1];
       const avg = all.slice(gi - 19, gi + 1).reduce((a, x) => a + x.v, 0) / 20;
       const rv = b.v / avg;
-      const st = rv >= 6.5 ? 3 : rv >= 4 ? 2 : rv >= 2 ? 1 : 0;
+      const st = rv >= 6.5 * tol ? 3 : rv >= 4 * tol ? 2 : rv >= 2 * tol ? 1 : 0;
       const up = (b.c > pdh && pb.c <= pdh) || (b.c > h52 && pb.c <= h52) || (b.c > ath && pb.c <= ath);
       const dn = (b.c < pdl && pb.c >= pdl) || (b.c < l52 && pb.c >= l52) || (b.c < atl && pb.c >= atl);
       if (gapDown && b.h >= pdl) retested = true;
@@ -143,8 +168,8 @@ export function evaluateSignals({ dailyBars, fiveMinute, niftyFiveMinute, sessio
             const nn = nmap.get(b.t);
             const nch = nn && nn.o ? 100 * (nn.c / nn.o - 1) : NaN;
             const rs = 100 * (b.c / pdc - 1) - nch;
-            const aligned = nn && nn.c > nn.e && nch >= -0.2;
-            const ok = gap < 1.5 && j < 45 && pend.st >= 2 && Boolean(aligned || rs >= 2);
+            const aligned = nn && nn.c > nn.e && nch >= -0.2 / tol;
+            const ok = gap < 1.5 / tol && j < 45 && pend.st >= 2 && Boolean(aligned || rs >= 2 * tol);
             S1.push({ j, t: hm(b.t), ok, entry: b.c, stop: pend.stop, stars: pend.st });
           }
           pend = null;

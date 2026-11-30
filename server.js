@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import authStatus from "./api/auth-status.js";
 import universe from "./api/universe.js";
 import { startLogin, finishLogin, logout, claimLogin, onLogin, sessionToken } from "./lib/oauth.js";
-import { startEngine, setToken, adoptToken, attachClient, statePayload, runScan, VERSION } from "./lib/live.js";
+import { startEngine, setToken, adoptToken, attachClient, statePayload, runScan, explainSignals, VERSION } from "./lib/live.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const routes = new Map([
@@ -65,12 +65,13 @@ export async function requestHandler(req, res) {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
     if (path === "/health") return reply(res, 200, { status: "ok", version: VERSION });
-    if (path === "/api/state" || path === "/api/stream" || path === "/api/rescan") {
+    if (path === "/api/state" || path === "/api/stream" || path === "/api/rescan" || path === "/api/why") {
       const token = sessionToken(req);
       if (!token) return reply(res, 401, { error: "UPSTOX_LOGIN_REQUIRED", message: "Connect your Upstox account." });
       adoptToken(token);
       if (path === "/api/state") return reply(res, 200, statePayload());
       if (path === "/api/stream") return attachClient(req, res);
+      if (path === "/api/why") return reply(res, 200, explainSignals(new URL(req.url, "http://x").searchParams.get("symbol")));
       if (req.method !== "POST") return reply(res, 405, { error: "Method not allowed" });
       runScan();
       return reply(res, 200, statePayload());
