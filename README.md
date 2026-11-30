@@ -38,3 +38,10 @@ Redeploy the previous commit (v1.2.0) from Render → Manual Deploy → pick the
 - `/api/why?symbol=XYZ` shows, candle by candle, which PRIME rule passed or failed.
 - Signals that miss the Pine rules by at most 10% (volume, ATR distance, body, gap, RS…) are shown with "≈" and in
   italics below the exact ones, because Upstox candles differ slightly from TradingView's. Exact signals stay as before.
+
+## v2.1.3 – 09:15 candle without the pre-open trade
+Upstox puts the pre-open auction trade into the 09:15 candle; TradingView (RTH) does not. Example BOSCHLTD 30 Nov:
+Upstox O 49,955 H 49,955 (red candle) vs TradingView O 49,700 H 49,850 (green) – so PRIME "FOLLOW OPEN HIGH" was missed.
+The server now reads every stock's price at 09:14:30 (pre-open price) and 09:15:05 (first regular price). If the
+09:15 open equals the pre-open price it is replaced by the 09:15:05 price, and a high / low made only by the pre-open
+print is removed. Needs the server running (Upstox connected) before 09:14.

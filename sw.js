@@ -1,6 +1,6 @@
 // Service worker: makes the scanner installable and shows notifications on iPhone / Mac.
 // Network first for the app shell (so a new Render deploy shows at once); /api and /auth are never cached.
-const CACHE = "watchlist-shell-v2.1.2";
+const CACHE = "watchlist-shell-v2.1.3";
 const SHELL = ["/", "/src/style.css", "/src/app.js", "/src/watchlist.js", "/src/signals.js", "/src/sectors.js",
   "/manifest.webmanifest", "/icons/icon-192.png", "/icons/apple-touch-icon.png"];
 
